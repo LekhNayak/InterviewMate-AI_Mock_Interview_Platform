@@ -41,13 +41,14 @@ const Popover = ({ label, icon, children }: { label: string; icon: ReactNode; ch
         };
     }, [open]);
 
+    // Below sm the panel anchors to the toolbar (not its button) and spans it, so it never leaves the screen.
     return (
-        <div ref={ref} className="relative">
+        <div ref={ref} className="sm:relative">
             <button type="button" className={toolButton} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
                 {icon} {label} <ChevronDown size={13} className="text-gray-400" />
             </button>
             {open && (
-                <div role="dialog" aria-label={label} className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg">
+                <div role="dialog" aria-label={label} className="absolute inset-x-3 top-full z-30 mt-1.5 max-h-[70vh] overflow-y-auto rounded-xl sm:inset-x-auto sm:right-0 sm:w-72 border border-gray-200 bg-white p-3 shadow-lg">
                     {children(() => setOpen(false))}
                 </div>
             )}
@@ -89,7 +90,7 @@ export default function PreviewToolbar({ resume, pageCount, dirty, saving, fitti
     const name = fileNameFor(resume);
 
     return (
-        <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-3 py-2">
+        <div className="relative flex flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-3 py-2">
             {/* Keeps room for the title; on narrow panels the buttons wrap below it. */}
             <div className="min-w-36 flex-1">
                 <p className="truncate text-sm font-semibold text-gray-900">{resume.title}</p>
