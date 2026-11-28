@@ -50,6 +50,8 @@ its met, partial and missing judgements.
 - summary: 2 to 3 sentences on who the candidate is and how they fit this job.
 - strengths: 3 to 5 specific strengths for this job, naming real content from the resume.
 - gaps: 2 to 5 gaps, most important first. Name knockout gaps first when there are any.
+  A degree counts by level and field: never list a B.Tech, B.E. or B.Sc. as a gap against another bachelor's name
+  when the ANALYSIS marks it met.
 - suggestions: 4 to 6 actions, highest impact first. Each has a short title and a 1 to 2 sentence detail.
   Never tell the candidate to add a skill or experience they do not have, and never to rename or relabel one
   tool, skill or credential as another. For a missing requirement, suggest how to

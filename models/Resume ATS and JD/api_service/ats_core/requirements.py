@@ -16,9 +16,9 @@ import re
 from typing import Dict, List, Optional
 
 from .llm import AnalysisError, complete_json
-from .text import contains_quote, count_any, fold, search_terms
+from .text import contains_quote, count_any, fold, normalize, search_terms
 
-RUBRIC_VERSION = 1  # bump when the extraction prompt changes, so stored rubrics are rebuilt
+RUBRIC_VERSION = 2  # bump when the extraction prompt changes, so stored rubrics are rebuilt
 CATEGORIES = ["skill", "tool", "knowledge", "experience", "responsibility", "education",
               "certification", "language", "soft_skill", "other"]
 SENIORITIES = ["intern", "entry", "mid", "senior", "lead", "executive", "unspecified"]
@@ -117,8 +117,14 @@ alternatives the job names. A candidate with any one of them meets it.
   qualification. "preferred" for nice to have, preferred, bonus, plus or familiarity. When a job lists skills
   without saying, treat the core stack as required and secondary or alternative items as preferred.
 - knockout: true only for hard gates a recruiter screens out on: a licence or registration, a mandatory
-  certification, a minimum number of years the job states, a degree the job explicitly requires, work
-  authorisation, security clearance, or a required spoken language. Otherwise false.
+  certification, a minimum number of years the job states, a degree the job states as mandatory, work
+  authorisation, security clearance, or a required spoken language. Otherwise false. A degree "or equivalent",
+  "or related field" or "or equivalent experience" is never a knockout.
+- Degrees: describe a degree by its LEVEL and FIELD, not by one country's or university's name for it. Label it
+  "Bachelor's in Computer Science", never "B.Sc. Computer Science", unless the job accepts only that exact
+  degree. The aliases list the equivalent names of the same level and field (B.Sc., B.S., B.Tech, B.E., BCA,
+  Bachelor of Engineering...), up to 8. Include the field's close variants too ("Computer Science and
+  Engineering", "Information Technology" for a computing degree).
 - category, one of: skill (abilities and methods), tool (software, platforms, programming languages, equipment),
   knowledge (domain or subject knowledge), experience (years or kind of experience), responsibility (duties of the
   job), education, certification (licences and certifications), language (spoken languages), soft_skill, other.
@@ -129,7 +135,7 @@ alternatives the job names. A candidate with any one of them meets it.
   requirements may be short phrases: "3+ years backend development", "Assess and triage patients".
 - aliases: 0 to 6 other ways the same thing is written: abbreviations, spellings, versions, close synonyms
   ("Postgres"; "K8s"; "Amazon Web Services" for AWS). Never a different technology or skill, except the
-  alternatives of a group (see IMPORTANT above).
+  alternatives of a group (see IMPORTANT above) and the equivalent degrees described below.
 - job: title, company ("" when not given), seniority (one of intern, entry, mid, senior, lead, executive,
   unspecified), domain (industry and function in a few words), min_years (the minimum years of experience the job
   states, or null). When the job gives a range ("0-2 years") or conflicting figures, use the lowest. Mark a years
@@ -151,6 +157,16 @@ JUDGE_INSTRUCTIONS = """Judge the RESUME against every requirement in the RUBRIC
   paraphrase, and do not shorten with "...". Use "" when missing.
 - note: at most 15 words explaining a partial or missing judgement ("Uses MySQL, not PostgreSQL"). "" for met.
 - Judge only from the resume text. A job title alone does not prove a skill.
+- Judge substance, not wording. The same thing under another name is met: Postgres for PostgreSQL, a synonym,
+  an abbreviation, an equivalent credential. Only a genuinely different or weaker thing is partial.
+- Degrees: judge level and field, never the degree's name. B.Tech, B.E., B.Sc., B.S., B.A., BCA and Bachelor of
+  Engineering are all bachelor's degrees. A bachelor's in the same field counts as met whatever it is called
+  (B.Tech in Computer Science or Computer Engineering meets "Bachelor's in Computer Science"). A higher degree
+  in the same field (Master's, PhD) also meets a bachelor's requirement. A degree in a closely related field
+  (Electronics for Computer Science) is partial. An unrelated field, or a lower level, is missing or partial.
+  A degree still in progress with an expected graduation date is met when the job is for an intern, a student
+  or a fresher, and partial for other jobs. Never mark a degree missing or partial only because its name
+  differs from the job's.
 - Spoken languages: a resume written well in a language shows written command of it, so mark it partial (note
   "Resume is written in it") unless the resume states the language, then met.
 - candidate: headline (current or latest role in under 10 words); relevant_years: years of professional experience
@@ -196,7 +212,9 @@ def _job_block(jd_text: Optional[str], job_role: Optional[str]) -> str:
         return jd_text.strip()[:JOB_CHARS]
     return (f'No job description was given. The target is the role "{job_role}". List the requirements a typical '
             "current job posting for this role would include, at the level its title implies (mid-level when "
-            "unclear). Mark only the core essentials as required, and set min_years only if the title implies it.")
+            "unclear). Mark only the core essentials as required, and set min_years only if the title implies it. "
+            "The job was not written out, so no requirement is stated as mandatory: set knockout to true only for "
+            "a licence or certification the profession cannot practise without, and never for a degree.")
 
 
 # --- Rubric ---
@@ -223,7 +241,7 @@ def clean_rubric(data: Dict) -> Dict:
             "category": _enum(raw.get("category"), CATEGORIES, CATEGORY_VARIANTS, "other"),
             "importance": importance,
             "knockout": raw.get("knockout") in (True, "true", "True", 1) and importance == "required",
-            "aliases": aliases[:6],
+            "aliases": aliases[:8],
         })
         if len(items) >= MAX_REQUIREMENTS:
             break
@@ -255,6 +273,11 @@ def usable_rubric(rubric) -> Optional[Dict]:
 def extract_rubric(jd_text: Optional[str], job_role: Optional[str]) -> Dict:
     user = RUBRIC_INSTRUCTIONS + "\n\nTARGET JOB\n<<<\n" + _job_block(jd_text, job_role) + "\n>>>"
     rubric = clean_rubric(complete_json(RUBRIC_SYSTEM, user, "job_rubric", RUBRIC_SCHEMA, max_tokens=2500))
+    if not (jd_text and jd_text.strip()):
+        # Nothing was stated as mandatory, so a guessed degree or years gate must not cap the score.
+        for req in rubric["requirements"]:
+            if req["category"] != "certification":
+                req["knockout"] = False
     if not jd_text and job_role and not rubric["job"]["title"]:
         rubric["job"]["title"] = job_role
     return rubric
@@ -269,6 +292,8 @@ def _rubric_lines(rubric: Dict) -> str:
         lines.append(f"{i}. [{req['importance']}, {req['category']}] {req['label']}{also}")
     job = rubric["job"]
     head = f"Job: {job['title'] or 'unknown title'}"
+    if job["seniority"] != "unspecified":
+        head += f" ({job['seniority']} level)"
     if job["min_years"]:
         head += f", minimum {job['min_years']:g} years"
     return head + "\n" + "\n".join(lines)
@@ -321,6 +346,41 @@ def _mention(resume_text: str, terms: List[str]) -> str:
 
 VERIFIABLE_BY_KEYWORD = {"skill", "tool", "knowledge", "certification", "language", "education"}
 
+# A bachelor's requirement split into the degree name and its field: "B.Sc. Computer Science".
+_BACHELOR_LABEL = re.compile(
+    r"^(?:bachelor(?:'?s)?(?:\s+degree)?(?:\s+of\s+[a-z ]+?)?|b\.?\s?sc\.?|b\.?\s?tech\.?|b\.?\s?e\.?|"
+    r"b\.?\s?eng\.?|b\.?\s?s\.?|b\.?\s?a\.?|bca)\s*(?:in|of|-|,|:)?\s+(.+)$", re.I)
+# Bachelor's names, and the higher degrees that also satisfy a bachelor's requirement.
+_DEGREE_NAME = re.compile(
+    r"(?<![A-Za-z0-9.])(?:b\.?\s?tech|b\.?\s?sc|b\.?\s?eng|b\.?\s?e|b\.?\s?s|b\.?\s?a|bca|bachelor(?:'?s)?|"
+    r"m\.?\s?tech|m\.?\s?sc|m\.?\s?eng|m\.?\s?s|mca|master(?:'?s)?|ph\.?\s?d|doctorate)\b\.?", re.I)
+_SHORT_DEGREES = {"be", "bs", "ba", "ms"}  # also ordinary words or abbreviations: count only in capitals
+_FIELD_STOP = frozenset({"and", "of", "in", "the", "a", "an", "or", "related", "field", "fields", "equivalent"})
+
+
+def _bachelor_field(label: str) -> List[str]:
+    """The significant words of the field in a bachelor's requirement, or [] for any other requirement."""
+    m = _BACHELOR_LABEL.match(normalize(label).strip())
+    if not m:
+        return []
+    field = re.split(r"\s+(?:or|/)\s+|\s*[,(]", m.group(1))[0]
+    return [w for w in fold(field).split() if len(w) > 2 and w not in _FIELD_STOP]
+
+
+def _degree_in_field(resume_text: str, field_words: List[str]) -> str:
+    """An excerpt where the resume names a bachelor's (or higher) degree next to the field, in any naming."""
+    text = normalize(resume_text)
+    for m in _DEGREE_NAME.finditer(text):
+        name = re.sub(r"[\s.]", "", m.group(0))
+        if name.lower() in _SHORT_DEGREES and not name.isupper():
+            continue
+        near = fold(text[max(0, m.start() - 60):m.end() + 90]).split()
+        if all(any(t.startswith(w) for t in near) for w in field_words):
+            start = text.rfind(" ", 0, max(0, m.start() - 20)) + 1
+            end = text.find(" ", min(len(text), m.end() + 70))
+            return re.sub(r"\s+", " ", text[start:end if end != -1 else None]).strip()
+    return ""
+
 
 def verify(requirements: List[Dict], resume_text: str) -> List[Dict]:
     folded = fold(resume_text)
@@ -347,6 +407,14 @@ def verify(requirements: List[Dict], resume_text: str) -> List[Dict]:
             req["status"] = "partial"
             req["note"] = req["note"] or "Mentioned, but without context showing how it was used."
             req["evidence"] = _mention(resume_text, terms)
+
+        if req["category"] == "education" and req["status"] != "met":
+            # A bachelor's in the right field is met whatever it is called: B.Tech and B.Sc. are the same level.
+            field_words = _bachelor_field(req["label"])
+            excerpt = _degree_in_field(resume_text, field_words) if field_words else ""
+            if excerpt:
+                req.update(status="met", note="", evidence=excerpt)
+                verified = True
 
         req["verified"] = verified
         req["mentions"] = mentions

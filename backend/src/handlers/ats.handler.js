@@ -10,7 +10,7 @@ const FormData = require('form-data');
 const { signServiceToken } = require('../utils/serviceToken');
 
 const STYLES = ['auto', 'balanced', 'keyword', 'skills', 'experienced', 'entry'];
-const RUBRIC_VERSION = 1; // matches RUBRIC_VERSION in the ATS service
+const RUBRIC_VERSION = 2; // matches RUBRIC_VERSION in the ATS service
 const REPORT_VERSION = 2; // matches VERSION in the ATS service's ats_core/engine.py
 
 /**

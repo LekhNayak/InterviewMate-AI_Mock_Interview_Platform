@@ -66,11 +66,15 @@ const GapHandle = ({ block, layout, scale, onLayoutChange }: {
 }) => {
     const key = block.gap === "section" ? "sectionGap" : "entryGap";
     const [dragging, setDragging] = useState(false);
+    const pointerType = useRef("");
     const height = block.space * PX_PER_PT;
 
     const set = (value: number) => onLayoutChange({ ...layout, [key]: clampLayoutValue(key, value) });
 
     const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+        pointerType.current = e.pointerType;
+        // A finger on a gap is almost always scrolling. Touch screens use the Layout sliders.
+        if (e.pointerType === "touch") return;
         e.preventDefault();
         e.stopPropagation();
         const startY = e.clientY;
@@ -109,7 +113,9 @@ const GapHandle = ({ block, layout, scale, onLayoutChange }: {
             style={{ height: Math.max(height, 10), top: height < 10 ? (height - 10) / 2 : 0 }}
             onPointerDown={onPointerDown}
             onKeyDown={onKeyDown}
-            onClick={(e) => e.stopPropagation()}
+            // The click that ends a mouse drag stays here. A tap goes on to the section below the gap,
+            // which phones often pick for a tap on the heading just under it.
+            onClick={(e) => pointerType.current !== "touch" && e.stopPropagation()}
         >
             <span className="rz-gap-label">{GAP_LABEL[block.gap!]}: {layout[key]}pt</span>
         </div>
@@ -162,15 +168,20 @@ ${RESUME_CSS}
 .rz-pages .rz-page { box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 4px 16px rgba(0,0,0,.06); }
 .rz-block { position: relative; display: flow-root; }
 .rz-editable { cursor: pointer; }
-.rz-editable:hover > :last-child { background: rgba(59,130,246,.06); }
 .rz-page-number { position: absolute; right: 0; bottom: -20px; font: 12px system-ui, sans-serif; color: #9ca3af; }
 .rz-gap { position: absolute; left: -12px; right: -12px; z-index: 2; cursor: ns-resize; outline: none;
   border-top: 1px dashed transparent; border-bottom: 1px dashed transparent; }
-.rz-pages:hover .rz-gap { border-color: rgba(59,130,246,.25); }
-.rz-gap:hover, .rz-gap:focus-visible, .rz-gap-active { background: rgba(59,130,246,.10); border-color: #3b82f6 !important; }
+.rz-gap:focus-visible, .rz-gap-active { background: rgba(59,130,246,.10); border-color: #3b82f6 !important; }
 .rz-gap-label { display: none; position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
   font: 600 11px system-ui, sans-serif; color: #fff; background: #3b82f6; border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
-.rz-gap:hover .rz-gap-label, .rz-gap:focus-visible .rz-gap-label, .rz-gap-active .rz-gap-label { display: block; }
+.rz-gap:focus-visible .rz-gap-label, .rz-gap-active .rz-gap-label { display: block; }
+/* Hover marks only where there is a mouse; on a touch screen a tap would leave them showing. */
+@media (hover: hover) {
+  .rz-editable:hover > :last-child { background: rgba(59,130,246,.06); }
+  .rz-pages:hover .rz-gap { border-color: rgba(59,130,246,.25); }
+  .rz-gap:hover { background: rgba(59,130,246,.10); border-color: #3b82f6 !important; }
+  .rz-gap:hover .rz-gap-label { display: block; }
+}
 `;
 
 const PRINT_CSS = `

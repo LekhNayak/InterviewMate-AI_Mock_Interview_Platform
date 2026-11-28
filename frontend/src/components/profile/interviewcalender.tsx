@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useInterviews } from "@/lib/queries";
+import { useSwipe } from "@/hooks/useSwipe";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 interface MonthData {
@@ -67,15 +68,17 @@ export default function InterviewCalendar({ userId }: { userId: string }) {
         return Array.from({ length: 12 }, (_, i) => generateMonth(year, i));
     }, []);
 
+    const prev = () => setCurrent(c => (c === 0 ? 11 : c - 1));
+    const next = () => setCurrent(c => (c === 11 ? 0 : c + 1));
+    const swipe = useSwipe(next, prev);
+
     if (!months.length) return <div>Loading...</div>;
 
     const month = months[current];
     const today = new Date();
-    const prev = () => setCurrent(c => (c === 0 ? 11 : c - 1));
-    const next = () => setCurrent(c => (c === 11 ? 0 : c + 1));
 
     return (
-        <div className="bg-white border border-gray-200 rounded-xl p-4 w-full max-w-xl">
+        <div {...swipe} className="bg-white border border-gray-200 rounded-xl p-4 w-full max-w-xl touch-pan-y">
             <div className="flex items-center justify-between mb-4">
                 <button onClick={prev}><ChevronLeft size={18} /></button>
                 <div className="font-semibold text-gray-700">{month.name} {today.getFullYear()}</div>

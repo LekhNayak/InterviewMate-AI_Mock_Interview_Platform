@@ -111,7 +111,7 @@ export default function PreviewToolbar({ resume, pageCount, dirty, saving, fitti
                             </button>
                             <button type="button" className={toolButton} onClick={() => onLayoutChange({ ...DEFAULT_LAYOUT })}>Reset</button>
                         </div>
-                        <p className="text-xs text-gray-500">You can also drag the gaps between sections and entries in the preview.</p>
+                        <p className="text-xs text-gray-500">With a mouse, you can also drag the gaps between sections and entries in the preview.</p>
                     </div>
                 )}
             </Popover>

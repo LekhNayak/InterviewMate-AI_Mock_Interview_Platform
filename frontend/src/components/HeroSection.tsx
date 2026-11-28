@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import laptopImage from "@/assets/image1.png";
 import Header from "@/components/Header";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 
 const HeroSection = () => {
     const navigate = useNavigate();
@@ -12,14 +13,7 @@ const HeroSection = () => {
     const heroRef = useRef<HTMLDivElement>(null);
     const baseOffset = 60;
     // Phones get a plain stacked hero; the scroll-driven laptops need a wider screen.
-    const [wide, setWide] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 768px)").matches);
-
-    useEffect(() => {
-        const mq = window.matchMedia("(min-width: 768px)");
-        const onChange = () => setWide(mq.matches);
-        mq.addEventListener("change", onChange);
-        return () => mq.removeEventListener("change", onChange);
-    }, []);
+    const wide = useMediaQuery("(min-width: 768px)");
 
     // Observe hero visibility
     useEffect(() => {

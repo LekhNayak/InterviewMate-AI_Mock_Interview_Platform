@@ -4,13 +4,13 @@
 
 ![Resume Building tab with a formatted resume preview, a skills editor and the resume library](screenshots/resume-builder.png)
 
-**Resume Building** has the resume on A4 pages, an editor and your resume library.
+**Resume Building** has the resume on A4 pages, an editor and your resume library. On a phone or tablet they are three tabs: **Preview**, **Edit** and **Resumes**.
 
 A resume is your name and contact details, then sections in the order you choose. A section is a paragraph (summary), dated entries (experience, education, projects, anything similar), skill groups, or a list (certifications, awards, activities).
 
 - **Upload PDF or .tex** reads a file into sections and shows what it found. **New resume** starts with empty Summary, Experience, Education, Projects and Skills sections.
-- In the editor, open a section to change its heading and contents. Drag the handle or use the arrows to reorder sections and entries, the eye to leave a section out of the PDF, and **Add section** for more. In a bullet, Enter adds the next bullet.
-- Click a section on the pages to open it in the editor.
+- In the editor, open a section to change its heading and contents. Drag the handle or use the arrows to reorder sections and entries (on a touch screen, hold the handle for a moment, then drag), the eye to leave a section out of the PDF, and **Add section** for more. In a bullet, Enter adds the next bullet.
+- Click or tap a section on the pages to open it in the editor.
 - **Save**, or Ctrl+S, stores the open resume. A dot in the library marks unsaved changes.
 - The menu on each resume has **Rename**, **Duplicate**, **Import report** and **Delete**. **Duplicate** saves a copy, for example to tailor one for each job.
 
@@ -18,7 +18,7 @@ A resume is your name and contact details, then sections in the order you choose
 
 The preview is what prints: A4 pages, and a page number when there is more than one. A heading is never left at the bottom of a page, and an entry's title moves to the next page with its first bullet.
 
-- Drag the gap between two sections, or two entries, to change that spacing everywhere. A gap can also be focused with Tab and changed with the arrow keys.
+- With a mouse, drag the gap between two sections, or two entries, to change that spacing everywhere. A gap can also be focused with Tab and changed with the arrow keys. On a touch screen the gaps do not move, so a swipe always scrolls; use **Layout** instead.
 - **Layout** sets the font size, line spacing, margins and both gaps. **Fit to one page** tightens them a step at a time, gaps first and font size last, until the resume fits.
 - These settings are saved with each resume.
 

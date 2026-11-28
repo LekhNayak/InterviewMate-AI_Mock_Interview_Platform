@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode, TextareaHTMLAttributes } from "react";
+import type { KeyboardEvent, PointerEvent, ReactNode, TextareaHTMLAttributes } from "react";
 import { Reorder, useDragControls } from "framer-motion";
+import type { DragControls } from "framer-motion";
 import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, GripVertical, Plus, Trash2, X } from "lucide-react";
 import type {
     EntriesSection,
@@ -40,6 +41,75 @@ const move = <T,>(list: T[], from: number, to: number) => {
     next.splice(to, 0, next.splice(from, 1)[0]);
     return next;
 };
+/** How long a finger rests on a grip before it picks up the card. */
+const HOLD_MS = 250;
+
+/**
+ * The grip that reorders a card. A mouse or pen drags at once. A finger has to rest on it
+ * for a moment first, so a swipe that happens to start on the grip scrolls the page instead.
+ */
+const DragHandle = ({ controls, name, size }: { controls: DragControls; name: string; size: number }) => {
+    const ref = useRef<HTMLButtonElement>(null);
+    const dragging = useRef(false);
+    const cancelHold = useRef(() => {});
+
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        // Once a held finger has picked up the card, moving it moves the card, not the page.
+        const onTouchMove = (e: TouchEvent) => {
+            if (dragging.current && e.cancelable) e.preventDefault();
+        };
+        el.addEventListener("touchmove", onTouchMove, { passive: false });
+        return () => {
+            el.removeEventListener("touchmove", onTouchMove);
+            cancelHold.current();
+        };
+    }, []);
+
+    const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
+        if (e.pointerType !== "touch") {
+            controls.start(e);
+            return;
+        }
+        const down = e.nativeEvent;
+        function end() {
+            window.clearTimeout(timer);
+            dragging.current = false;
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", end);
+            window.removeEventListener("pointercancel", end);
+        }
+        // Moving before the hold is up is a scroll: the browser takes it and the card stays.
+        function onMove(ev: globalThis.PointerEvent) {
+            if (Math.hypot(ev.clientX - down.clientX, ev.clientY - down.clientY) > 8) end();
+        }
+        const timer = window.setTimeout(() => {
+            dragging.current = true;
+            window.removeEventListener("pointermove", onMove);
+            controls.start(down);
+            navigator.vibrate?.(10);
+        }, HOLD_MS);
+        cancelHold.current = end;
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", end);
+        window.addEventListener("pointercancel", end);
+    };
+
+    return (
+        <button
+            ref={ref}
+            type="button"
+            className={`${iconButton} cursor-grab touch-manipulation select-none [-webkit-touch-callout:none]`}
+            aria-label={`Drag to reorder ${name}`}
+            onPointerDown={onPointerDown}
+            onContextMenu={(e) => e.preventDefault()}
+        >
+            <GripVertical size={size} />
+        </button>
+    );
+};
+
 const replaceAt = <T,>(list: T[], index: number, value: T) => list.map((v, i) => (i === index ? value : v));
 const removeAt = <T,>(list: T[], index: number) => list.filter((_, i) => i !== index);
 
@@ -149,9 +219,7 @@ const EntryCard = ({ entry, preset, index, total, onChange, onMove, onDelete }: 
     return (
         <Reorder.Item value={entry} dragListener={false} dragControls={controls} className="rounded-lg border border-gray-200 bg-white p-3 space-y-2">
             <div className="flex items-center gap-1">
-                <button type="button" className={`${iconButton} cursor-grab touch-none`} aria-label={`Drag to reorder ${name}`} onPointerDown={(e) => controls.start(e)}>
-                    <GripVertical size={14} />
-                </button>
+                <DragHandle controls={controls} name={name} size={14} />
                 <span className="flex-1 truncate text-xs font-medium text-gray-500">{name}</span>
                 <button type="button" className={iconButton} aria-label={`Move ${name} up`} disabled={index === 0} onClick={() => onMove(index - 1)}><ArrowUp size={14} /></button>
                 <button type="button" className={iconButton} aria-label={`Move ${name} down`} disabled={index === total - 1} onClick={() => onMove(index + 1)}><ArrowDown size={14} /></button>
@@ -246,13 +314,14 @@ const SectionCard = ({ section, index, total, open, onToggle, onChange, onMove, 
             className={`rounded-xl border bg-[#fcfcfc] ${open ? "border-gray-300" : "border-gray-200"} ${section.hidden ? "opacity-60" : ""}`}
         >
             <div className="flex items-center gap-1 px-2 py-1.5">
-                <button type="button" className={`${iconButton} cursor-grab touch-none`} aria-label={`Drag to reorder ${name}`} onPointerDown={(e) => controls.start(e)}>
-                    <GripVertical size={15} />
-                </button>
+                <DragHandle controls={controls} name={name} size={15} />
                 <button type="button" className="flex flex-1 min-w-0 items-center gap-1.5 py-1 text-left" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
                     <ChevronRight size={15} className={`shrink-0 text-gray-400 transition-transform ${open ? "rotate-90" : ""}`} />
-                    <span className="truncate text-sm font-semibold text-gray-800">{name}</span>
-                    <span className="shrink-0 text-xs text-gray-400">{kind} · {sectionCount(section)}{section.hidden ? " · hidden" : ""}</span>
+                    {/* In a narrow editor the kind goes under the name, so the name is not cut short. */}
+                    <span className="flex min-w-0 flex-col @md:flex-row @md:items-baseline @md:gap-1.5">
+                        <span className="truncate text-sm font-semibold text-gray-800">{name}</span>
+                        <span className="truncate text-xs text-gray-400 @md:shrink-0">{kind} · {sectionCount(section)}{section.hidden ? " · hidden" : ""}</span>
+                    </span>
                 </button>
                 <button type="button" className={iconButton} aria-label={`Move ${name} up`} disabled={index === 0} onClick={() => onMove(index - 1)}><ArrowUp size={15} /></button>
                 <button type="button" className={iconButton} aria-label={`Move ${name} down`} disabled={index === total - 1} onClick={() => onMove(index + 1)}><ArrowDown size={15} /></button>
@@ -375,7 +444,7 @@ export default function ResumeEditor({ resume, onChange, focus }: Props) {
     }, [focus]);
 
     return (
-        <div className="h-full overflow-y-auto bg-[#fafafa] p-3 space-y-2">
+        <div className="@container h-full overflow-y-auto bg-[#fafafa] p-3 space-y-2">
             <HeaderCard resume={resume} onChange={onChange} />
             <Reorder.Group axis="y" values={sections} onReorder={setSections} className="space-y-2">
                 {sections.map((s, i) => (
@@ -398,7 +467,10 @@ export default function ResumeEditor({ resume, onChange, focus }: Props) {
                     setOpenIds((prev) => new Set(prev).add(s.id));
                 }}
             />
-            <Hint>Click a section in the preview to edit it here. Empty and hidden sections are left out of the PDF.</Hint>
+            <Hint>
+                Click or tap a section in the preview to edit it here. To reorder on a touch screen, hold a grip for a moment, then drag.
+                Empty and hidden sections are left out of the PDF.
+            </Hint>
         </div>
     );
 }

@@ -16,6 +16,7 @@ import PreviewToolbar from "@/components/Resume/PreviewToolbar";
 import ResumeEditor from "@/components/Resume/ResumeEditor";
 import ResumeList from "@/components/Resume/ResumeList";
 import ImportReportDialog from "@/components/Resume/ImportReportDialog";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 
 import { invalidate, queryKeys, resumesQuery } from "@/lib/queries";
 import { queryClient } from "@/lib/queryClient";
@@ -39,6 +40,14 @@ const api = async (path: string, init: RequestInit = {}) => {
 /** The fields a save sends. The server sets the owner, file and import report. */
 const body = (r: Resume) => JSON.stringify({ title: r.title, header: r.header, sections: r.sections, layout: r.layout });
 
+/** The tabs that replace the side-by-side layout on phones and tablets. */
+const TABS = [
+    { id: "preview", label: "Preview" },
+    { id: "edit", label: "Edit" },
+    { id: "library", label: "Resumes" },
+] as const;
+type Panel = (typeof TABS)[number]["id"];
+
 export default function ResumeBuilder() {
     const [resumes, setResumes] = useState<Resume[]>([]);
     const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -53,6 +62,8 @@ export default function ResumeBuilder() {
     const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null);
     const [reportFor, setReportFor] = useState<string | null>(null);
     const previewRef = useRef<PreviewHandle>(null);
+    const narrow = !useMediaQuery("(min-width: 1024px)");
+    const [tab, setTab] = useState<Panel>("preview");
 
     const selected = resumes.find((r) => r._id === selectedId) ?? null;
     const dirtyIds = useMemo(
@@ -190,6 +201,7 @@ export default function ResumeBuilder() {
             remember(imported);
             select(imported._id!);
             setReportFor(imported._id!);
+            setTab("preview");
         } catch (err) {
             toast.error(errorMessage(err, "The resume could not be read"));
         } finally {
@@ -246,59 +258,116 @@ export default function ResumeBuilder() {
     };
 
     if (loading || !selected) {
-        return <main className="flex min-h-64 lg:h-full items-center justify-center text-sm text-gray-500">Loading your resumes…</main>;
+        return <main className="flex h-full min-h-64 items-center justify-center text-sm text-gray-500">Loading your resumes…</main>;
     }
 
-    return (
-        // From lg: preview and editor side by side, filling the space below TopNav. Below lg they stack, each with its own scroll.
-        <main className="flex flex-col lg:flex-row gap-4 bg-white px-2 sm:px-4 lg:px-6 py-2 lg:h-full lg:overflow-hidden">
-            <section aria-label="Preview" className="flex h-[75dvh] w-full lg:h-auto lg:w-1/2 min-w-0 flex-col overflow-hidden rounded-xl border border-gray-200 shadow-sm">
-                <PreviewToolbar
-                    resume={selected}
-                    pageCount={pageCount}
-                    dirty={dirtyIds.has(selected._id!)}
-                    saving={saving}
-                    fitting={fitting}
-                    onSave={save}
-                    onDownloadPdf={() => previewRef.current?.print()}
-                    onLayoutChange={setLayout}
-                    onFit={() => {
-                        const next = tightenLayout(selected.layout);
-                        if (!next) return;
-                        setFit(true);
-                        setLayout(next);
-                    }}
-                />
-                <div className="min-h-0 flex-1">
-                    <PagedPreview
-                        ref={previewRef}
-                        resume={selected}
-                        onLayoutChange={setLayout}
-                        onPaginated={onPaginated}
-                        onSectionClick={(id) => setFocus({ id, nonce: Date.now() })}
-                    />
-                </div>
-            </section>
+    // Below lg the three panels are tabs, one on screen at a time. The others stay laid out
+    // but invisible, so the preview can still measure its pages and the editor keeps its state.
+    const panel = (id: Panel, label: string) =>
+        narrow
+            ? {
+                id: `rb-panel-${id}`,
+                role: "tabpanel",
+                "aria-labelledby": `rb-tab-${id}`,
+                className: `absolute inset-0 ${tab === id ? "" : "invisible pointer-events-none"}`,
+            }
+            : { "aria-label": label, className: "" };
+    const previewPanel = panel("preview", "Preview");
+    const editPanel = panel("edit", "Editor");
+    const libraryPanel = panel("library", "Resume library");
 
-            <div className="flex w-full min-w-0 flex-col gap-4 lg:grid lg:w-1/2 lg:grid-rows-[minmax(0,1fr)_minmax(8rem,min(230px,30%))]">
-                <section aria-label="Editor" className="h-[70dvh] lg:h-auto min-h-0 overflow-hidden rounded-xl border border-[#E5E5E5]">
-                    <ResumeEditor key={editorKey} resume={selected} onChange={updateSelected} focus={focus} />
-                </section>
-                <section aria-label="Resume library" className="h-72 lg:h-auto min-h-0 overflow-hidden rounded-xl border border-[#E5E5E5]">
-                    <ResumeList
-                        resumes={resumes}
-                        selectedId={selectedId}
-                        dirtyIds={dirtyIds}
-                        uploading={uploading}
-                        onSelect={select}
-                        onAdd={() => addDraft(`Resume ${resumes.length + 1}`)}
-                        onUpload={upload}
-                        onRename={rename}
-                        onDuplicate={duplicate}
-                        onDelete={remove}
-                        onShowReport={setReportFor}
+    return (
+        // From lg: preview and editor side by side, filling the space below TopNav.
+        <main className="flex h-full flex-col gap-2 bg-white px-2 py-2 sm:px-4 lg:px-6 overflow-hidden">
+            {narrow && (
+                <div role="tablist" aria-label="Resume builder" className="grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-gray-200 bg-[#F9F9F9] p-1">
+                    {TABS.map((t, i) => (
+                        <button
+                            key={t.id}
+                            id={`rb-tab-${t.id}`}
+                            type="button"
+                            role="tab"
+                            aria-selected={tab === t.id}
+                            aria-controls={`rb-panel-${t.id}`}
+                            tabIndex={tab === t.id ? 0 : -1}
+                            onClick={() => setTab(t.id)}
+                            onKeyDown={(e) => {
+                                const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+                                if (!step) return;
+                                const next = TABS[(i + step + TABS.length) % TABS.length].id;
+                                setTab(next);
+                                document.getElementById(`rb-tab-${next}`)?.focus();
+                            }}
+                            className={`rounded-lg py-1.5 text-sm font-medium transition-colors ${tab === t.id ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"}`}
+                        >
+                            {t.label}
+                            {t.id === "edit" && dirtyIds.has(selected._id!) && (
+                                <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" aria-label="Unsaved changes" />
+                            )}
+                        </button>
+                    ))}
+                </div>
+            )}
+
+            <div className="relative min-h-0 flex-1 lg:flex lg:gap-4">
+                <section {...previewPanel} className={`${previewPanel.className} flex min-w-0 flex-col overflow-hidden rounded-xl border border-gray-200 shadow-sm lg:w-1/2`}>
+                    <PreviewToolbar
+                        resume={selected}
+                        pageCount={pageCount}
+                        dirty={dirtyIds.has(selected._id!)}
+                        saving={saving}
+                        fitting={fitting}
+                        onSave={save}
+                        onDownloadPdf={() => previewRef.current?.print()}
+                        onLayoutChange={setLayout}
+                        onFit={() => {
+                            const next = tightenLayout(selected.layout);
+                            if (!next) return;
+                            setFit(true);
+                            setLayout(next);
+                        }}
                     />
+                    <div className="min-h-0 flex-1">
+                        <PagedPreview
+                            ref={previewRef}
+                            resume={selected}
+                            onLayoutChange={setLayout}
+                            onPaginated={onPaginated}
+                            onSectionClick={(id) => {
+                                setFocus({ id, nonce: Date.now() });
+                                setTab("edit");
+                            }}
+                        />
+                    </div>
                 </section>
+    
+                {/* Below lg this wrapper has no box, so the editor and library are placed like the preview. */}
+                <div className="contents lg:grid lg:w-1/2 lg:min-w-0 lg:gap-4 lg:grid-rows-[minmax(0,1fr)_minmax(8rem,min(230px,30%))]">
+                    <section {...editPanel} className={`${editPanel.className} min-h-0 overflow-hidden rounded-xl border border-[#E5E5E5]`}>
+                        <ResumeEditor key={editorKey} resume={selected} onChange={updateSelected} focus={focus} />
+                    </section>
+                    <section {...libraryPanel} className={`${libraryPanel.className} min-h-0 overflow-hidden rounded-xl border border-[#E5E5E5]`}>
+                        <ResumeList
+                            resumes={resumes}
+                            selectedId={selectedId}
+                            dirtyIds={dirtyIds}
+                            uploading={uploading}
+                            onSelect={(id) => {
+                                select(id);
+                                setTab("preview");
+                            }}
+                            onAdd={() => {
+                                addDraft(`Resume ${resumes.length + 1}`);
+                                setTab("edit");
+                            }}
+                            onUpload={upload}
+                            onRename={rename}
+                            onDuplicate={duplicate}
+                            onDelete={remove}
+                            onShowReport={setReportFor}
+                        />
+                    </section>
+                </div>
             </div>
 
             <ImportReportDialog
