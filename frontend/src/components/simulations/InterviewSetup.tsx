@@ -127,7 +127,7 @@ export default function InterviewSetup({ job }: { job: JobDescription | null }) 
     };
 
     return (
-        <section aria-label="Interview setup" className="relative flex min-h-0 flex-col rounded-2xl border border-gray-200 bg-[#F9F9F9]">
+        <section aria-label="Interview setup" className="relative flex min-h-0 flex-col rounded-2xl border border-gray-200 bg-[#F9F9F9] @xl:col-span-2 @4xl:col-span-1">
             <h2 className="border-b border-gray-200 px-4 py-3 text-sm font-semibold text-gray-900">Interview setup</h2>
 
             {/* relative: the visually hidden radio inputs are absolutely positioned,

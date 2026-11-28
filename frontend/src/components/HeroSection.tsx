@@ -11,6 +11,15 @@ const HeroSection = () => {
     const [heroVisible, setHeroVisible] = useState(true);
     const heroRef = useRef<HTMLDivElement>(null);
     const baseOffset = 60;
+    // Phones get a plain stacked hero; the scroll-driven laptops need a wider screen.
+    const [wide, setWide] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 768px)").matches);
+
+    useEffect(() => {
+        const mq = window.matchMedia("(min-width: 768px)");
+        const onChange = () => setWide(mq.matches);
+        mq.addEventListener("change", onChange);
+        return () => mq.removeEventListener("change", onChange);
+    }, []);
 
     // Observe hero visibility
     useEffect(() => {
@@ -23,7 +32,7 @@ const HeroSection = () => {
 
         if (heroRef.current) observer.observe(heroRef.current);
         return () => observer.disconnect();
-    }, []);
+    }, [wide]); // the hero element changes between the phone and wide layouts
 
     useEffect(() => {
         const handleScroll = () => {
@@ -59,6 +68,38 @@ const HeroSection = () => {
     const maxXShift = 30;
     const translateX = Math.min((scrollY / 2), maxXShift); // adjust divisor to control speed
 
+
+    if (!wide) {
+        return (
+            <section ref={heroRef} className="relative overflow-hidden flex flex-col items-center px-4 pt-24 pb-12 text-center">
+                <div className="fixed top-0 left-0 right-0 z-20">
+                    <Header />
+                </div>
+                <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-sm font-medium mb-4">
+                    AI-Powered Career Preparation
+                </span>
+                <h1 className="text-5xl font-bold mb-3 leading-tight">Navigate Your Career</h1>
+                <h2 className="text-2xl text-primary mb-6">With AI Guidance</h2>
+                <p className="text-base text-muted-foreground max-w-md mb-8">
+                    Prepare for your dream job with AI-powered resume analysis, mock
+                    interviews, and job search matched to your skills.
+                </p>
+                <div className="flex w-full max-w-sm flex-col gap-3">
+                    <Button
+                        size="lg"
+                        className="text-base text-white bg-[#252525] rounded-lg hover:bg-black"
+                        onClick={() => navigate("/auth")}
+                    >
+                        Start Your Journey <ArrowRight className="ml-2 h-5 w-5" />
+                    </Button>
+                    <Button size="lg" variant="outline" className="text-base">
+                        Learn More
+                    </Button>
+                </div>
+                <img src={laptopImage} alt="Laptop" className="mt-10 w-full max-w-md" />
+            </section>
+        );
+    }
 
     return (
         <section

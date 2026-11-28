@@ -23,10 +23,12 @@ const linkButton =
 
 /**
  * Pick a job, read it, set up the interview and start, on one screen.
- * The page fits the window; each column scrolls on its own.
+ * On a wide, tall enough window the page fits it and each column scrolls on its own;
+ * narrower, the columns go to two (setup below) and then one, and the page scrolls.
  */
 export default function Simulations({ search, setSearch }: SimulationsProps) {
-    const fillRef = useFillViewport<HTMLDivElement>();
+    // Three columns that fit the window when there is room; otherwise the columns stack and the page scrolls.
+    const fillRef = useFillViewport<HTMLDivElement>({ minWidth: 928 });
     const { data, isError } = useJds<JobDescription>();
     const jobs = isError ? [] : data ?? null;
     const [mode, setMode] = useState<WorkMode>("All");
@@ -46,13 +48,13 @@ export default function Simulations({ search, setSearch }: SimulationsProps) {
     const selected = filtered.find((j) => j._id === selectedId) ?? filtered[0] ?? null;
 
     return (
-        <div ref={fillRef} className="relative flex flex-col gap-3 overflow-hidden px-4 pb-4 pt-3">
+        <div ref={fillRef} className="@container relative flex flex-col gap-3 overflow-hidden px-3 sm:px-4 pb-4 pt-3">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="text-xl font-semibold text-gray-900">Simulations</h1>
                     <p className="text-sm text-gray-500">Choose a job, set up the interview, then start.</p>
                 </div>
-                <nav aria-label="Simulation pages" className="flex items-center gap-2">
+                <nav aria-label="Simulation pages" className="flex flex-wrap items-center gap-2">
                     <Link to="/jd/onboarding" className={linkButton}><FolderOpen size={15} /> My uploads</Link>
                     <Link to="/reviews" className={linkButton}><MessageSquareText size={15} /> Reviews</Link>
                     <button
@@ -65,7 +67,7 @@ export default function Simulations({ search, setSearch }: SimulationsProps) {
                 </nav>
             </header>
 
-            <div className="grid min-h-0 flex-1 grid-cols-[minmax(240px,290px)_minmax(0,1fr)_minmax(280px,320px)] gap-3">
+            <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 @xl:grid-cols-2 @4xl:grid-cols-[minmax(240px,290px)_minmax(0,1fr)_minmax(280px,320px)]">
                 <JobList
                     jobs={jobs}
                     filtered={filtered}

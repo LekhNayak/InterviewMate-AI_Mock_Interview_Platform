@@ -94,7 +94,7 @@ const ProfileSetupModal = ({ open, onClose, onComplete }: Props) => {
                 </DialogHeader>
                 <div className="space-y-4">
 
-                    <div className="flex gap-4">
+                    <div className="flex flex-col sm:flex-row gap-4">
                         <div className="flex-1">
                             <Label>Age</Label>
                             <Input type="number" value={age} onChange={(e) => setAge(e.target.value)} />

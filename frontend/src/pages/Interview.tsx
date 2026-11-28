@@ -59,7 +59,7 @@ const FeedbackModal: React.FC<{ feedback: Feedback, onClose: () => void }> = ({ 
             <div className="bg-white rounded-3xl shadow-[0_8px_32px_rgba(0,0,0,0.14)] w-full max-w-2xl max-h-[88vh] flex flex-col">
 
                 {/* Header */}
-                <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 shrink-0">
+                <div className="flex items-center justify-between px-4 sm:px-6 py-4 sm:py-5 border-b border-gray-100 shrink-0">
                     <div className="flex items-center gap-2">
                         <BookOpenCheck className="h-5 w-5 text-gray-700" />
                         <h2 className="text-lg font-semibold text-gray-800">Interview Feedback</h2>
@@ -70,11 +70,11 @@ const FeedbackModal: React.FC<{ feedback: Feedback, onClose: () => void }> = ({ 
                 </div>
 
                 {/* Scrollable body */}
-                <div className="overflow-y-auto flex-1 px-6 py-5 flex flex-col gap-4">
+                <div className="overflow-y-auto flex-1 px-4 sm:px-6 py-5 flex flex-col gap-4">
 
                     {/* Rating + Summary row */}
-                    <div className="flex gap-4">
-                        <div className={`flex flex-col items-center justify-center rounded-2xl border-2 ${ratingRing} p-5 shrink-0 w-32`}>
+                    <div className="flex flex-col sm:flex-row gap-4">
+                        <div className={`flex flex-col items-center justify-center rounded-2xl border-2 ${ratingRing} p-5 shrink-0 w-full sm:w-32`}>
                             <span className={`text-4xl font-bold ${ratingColor}`}>{feedback.overall_rating}</span>
                             <span className="text-[10px] text-gray-400 mt-1 font-medium uppercase tracking-wide">/ 10</span>
                         </div>
@@ -85,7 +85,7 @@ const FeedbackModal: React.FC<{ feedback: Feedback, onClose: () => void }> = ({ 
                     </div>
 
                     {/* Strengths + Areas */}
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="bg-white border border-gray-200 rounded-2xl p-4">
                             <div className="flex items-center gap-2 mb-3 text-sm font-semibold text-gray-700">
                                 <TrendingUp className="h-4 w-4 text-green-500" /> Strengths
@@ -153,7 +153,7 @@ const FeedbackModal: React.FC<{ feedback: Feedback, onClose: () => void }> = ({ 
                 </div>
 
                 {/* Footer */}
-                <div className="px-6 py-4 border-t border-gray-100 shrink-0 flex justify-end gap-3">
+                <div className="px-4 sm:px-6 py-4 border-t border-gray-100 shrink-0 flex justify-end gap-3">
                     <button
                         onClick={onClose}
                         className="px-5 py-2 bg-black text-white text-sm font-medium rounded-xl hover:bg-gray-800 transition"
@@ -673,8 +673,9 @@ export default function WebinarUI() {
     const isReadyForInput = (interviewState === "waiting_intro" || interviewState === "in_interview") && sessionId;
 
     return (
-        <div className="w-screen h-screen bg-white text-black flex overflow-hidden font-sans">
-            <div className="flex-1 flex flex-col">
+        // From lg: the camera and the chat side by side. Below lg: the camera on top, the chat filling the rest.
+        <div className="h-dvh w-full bg-white text-black flex flex-col lg:flex-row overflow-hidden font-sans">
+            <div className="flex flex-col shrink-0 h-[42dvh] min-h-64 lg:h-auto lg:flex-1 lg:min-w-0">
                 {/* --- VIDEO AREA - CANDIDATE'S FEED --- */}
                 <div className="flex-1 p-4 relative bg-black flex items-center justify-center overflow-hidden">
 
@@ -705,8 +706,8 @@ export default function WebinarUI() {
 
                     {/* Overlay for Camera Access Required */}
                     {!hasMedia && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-white/90 z-30">
-                            <div className="bg-white text-black rounded-xl shadow-xl p-8 text-center border border-neutral-300">
+                        <div className="absolute inset-0 flex items-center justify-center bg-white/90 z-30 p-4">
+                            <div className="bg-white text-black rounded-xl shadow-xl p-5 sm:p-8 text-center border border-neutral-300">
                                 <div className="mb-4 font-bold text-xl">
                                     Camera & Microphone Access Required
                                 </div>
@@ -745,8 +746,8 @@ export default function WebinarUI() {
                 </div>
 
                 {/* --- CONTROL BAR --- */}
-                <div className="w-full border-t border-neutral-200 bg-white flex justify-center gap-8 py-4 items-center relative">
-                    <div className="text-black font-medium text-lg absolute left-4">
+                <div className="w-full border-t border-neutral-200 bg-white flex flex-wrap justify-center gap-4 sm:gap-8 px-4 py-3 lg:py-4 items-center relative">
+                    <div className="hidden md:block text-black font-medium text-lg absolute left-4">
                         {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </div>
 
@@ -784,7 +785,7 @@ export default function WebinarUI() {
                     {isStartable && (
                         <button
                             onClick={startInterview}
-                            className="absolute right-4 px-6 py-2 bg-green-600 text-white font-medium rounded-full hover:bg-green-700 transition-colors"
+                            className="md:absolute md:right-4 px-4 md:px-6 py-2 bg-green-600 text-white font-medium rounded-full hover:bg-green-700 transition-colors"
                             disabled={!hasMedia || isProcessing}
                         >
                             Start AI Interview
@@ -795,7 +796,7 @@ export default function WebinarUI() {
                     {interviewState === "completed" && !feedback && (
                         <button
                             onClick={getFeedback}
-                            className="absolute right-4 px-6 py-2 bg-gray-600 text-white font-medium rounded-full hover:bg-gray-700 transition-colors flex items-center gap-2"
+                            className="md:absolute md:right-4 px-4 md:px-6 py-2 bg-gray-600 text-white font-medium rounded-full hover:bg-gray-700 transition-colors flex items-center gap-2"
                             disabled={isProcessing}
                         >
                             {isProcessing ? <Loader2 size={20} className="animate-spin" /> : "Get Feedback"}
@@ -807,7 +808,7 @@ export default function WebinarUI() {
                     {feedback && (
                         <button
                             onClick={() => setShowFeedbackModal(true)}
-                            className="absolute right-4 px-6 py-2 bg-indigo-600 text-white font-medium rounded-full hover:bg-indigo-700 transition-colors flex items-center gap-2"
+                            className="md:absolute md:right-4 px-4 md:px-6 py-2 bg-indigo-600 text-white font-medium rounded-full hover:bg-indigo-700 transition-colors flex items-center gap-2"
                         >
                             View Feedback
                             <BookOpenCheck size={20} />
@@ -817,7 +818,7 @@ export default function WebinarUI() {
             </div>
 
             {/* --- CHAT PANEL --- */}
-            <div className="w-[400px] border-l border-neutral-300 bg-white p-4">
+            <div className="w-full flex-1 min-h-0 lg:flex-none lg:w-[400px] border-t lg:border-t-0 lg:border-l border-neutral-300 bg-white p-2 sm:p-4">
                 <div className="bg-[#F2F2F5] flex flex-col h-full rounded-3xl">
                     <div className="p-4 px-6 border-b border-neutral-200 flex items-center gap-2">
                         <MessageSquare size={20} className="text-neutral-500" />

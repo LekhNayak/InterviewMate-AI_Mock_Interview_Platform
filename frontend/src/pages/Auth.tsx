@@ -151,7 +151,7 @@ const Auth = () => {
     };
 
     return (
-        <div className="h-screen flex items-center justify-center bg-radial-gray relative overflow-hidden">
+        <div className="min-h-dvh flex items-center justify-center bg-radial-gray relative overflow-hidden px-4 py-8">
             <div className="absolute inset-0 flex items-center justify-center z-0">
                 <div className="loader-ring scale-90 sm:scale-100">
                     {[...Array(6)].map((_, i) => (

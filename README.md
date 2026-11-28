@@ -180,7 +180,7 @@ If a step fails, see [Troubleshooting](docs/troubleshooting.md).
 - **Voice emotion is experimental.** The model's accuracy has not been measured here, it reads only the first 2 seconds or so of each answer, and the reading does not affect your score. The browser version gives the same results as the old server, including the pitch value, which is half the real pitch; see [Voice analysis](docs/voice-analysis.md#known-limits).
 - **Video is not recorded.** The camera is only a mirror for you.
 - **Live sessions are files on one server.** The interview service does not scale past one process.
-- **Desktop, light theme and PDF only.** Pages are laid out for desktop screens, and other resume formats are not parsed.
+- **Light theme and PDF only.** Other resume formats are not parsed. Pages fit phones, tablets and laptops, but the interview and the resume builder are easiest on a larger screen.
 - **Automated tests cover only the voice analysis** (`npm test -w frontend`).
 
 The browser resamples audio with libsoxr, which is licensed under the LGPL 2.1 or later. Its notice and license are in [frontend/public/licenses/soxr](frontend/public/licenses/soxr).

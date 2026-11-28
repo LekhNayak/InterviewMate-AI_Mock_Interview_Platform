@@ -90,7 +90,8 @@ export default function PreviewToolbar({ resume, pageCount, dirty, saving, fitti
 
     return (
         <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-3 py-2">
-            <div className="min-w-0 flex-1">
+            {/* Keeps room for the title; on narrow panels the buttons wrap below it. */}
+            <div className="min-w-36 flex-1">
                 <p className="truncate text-sm font-semibold text-gray-900">{resume.title}</p>
                 <p className="text-xs text-gray-500" aria-live="polite">
                     {pageCount} {pageCount === 1 ? "page" : "pages"}, A4

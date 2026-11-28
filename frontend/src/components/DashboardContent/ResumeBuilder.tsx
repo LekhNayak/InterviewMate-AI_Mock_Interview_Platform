@@ -246,12 +246,13 @@ export default function ResumeBuilder() {
     };
 
     if (loading || !selected) {
-        return <main className="flex h-[calc(99vh-3rem)] items-center justify-center text-sm text-gray-500">Loading your resumes…</main>;
+        return <main className="flex min-h-64 lg:h-full items-center justify-center text-sm text-gray-500">Loading your resumes…</main>;
     }
 
     return (
-        <main className="flex gap-4 overflow-hidden bg-white px-6 py-2" style={{ height: "calc(99vh - 3rem)" }}>
-            <section aria-label="Preview" className="flex w-1/2 min-w-0 flex-col overflow-hidden rounded-xl border border-gray-200 shadow-sm">
+        // From lg: preview and editor side by side, filling the space below TopNav. Below lg they stack, each with its own scroll.
+        <main className="flex flex-col lg:flex-row gap-4 bg-white px-2 sm:px-4 lg:px-6 py-2 lg:h-full lg:overflow-hidden">
+            <section aria-label="Preview" className="flex h-[75dvh] w-full lg:h-auto lg:w-1/2 min-w-0 flex-col overflow-hidden rounded-xl border border-gray-200 shadow-sm">
                 <PreviewToolbar
                     resume={selected}
                     pageCount={pageCount}
@@ -279,11 +280,11 @@ export default function ResumeBuilder() {
                 </div>
             </section>
 
-            <div className="grid w-1/2 min-w-0 grid-rows-[1fr_230px] gap-4">
-                <section aria-label="Editor" className="min-h-0 overflow-hidden rounded-xl border border-[#E5E5E5]">
+            <div className="flex w-full min-w-0 flex-col gap-4 lg:grid lg:w-1/2 lg:grid-rows-[minmax(0,1fr)_minmax(8rem,min(230px,30%))]">
+                <section aria-label="Editor" className="h-[70dvh] lg:h-auto min-h-0 overflow-hidden rounded-xl border border-[#E5E5E5]">
                     <ResumeEditor key={editorKey} resume={selected} onChange={updateSelected} focus={focus} />
                 </section>
-                <section aria-label="Resume library" className="min-h-0 overflow-hidden rounded-xl border border-[#E5E5E5]">
+                <section aria-label="Resume library" className="h-72 lg:h-auto min-h-0 overflow-hidden rounded-xl border border-[#E5E5E5]">
                     <ResumeList
                         resumes={resumes}
                         selectedId={selectedId}

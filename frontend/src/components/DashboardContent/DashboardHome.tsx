@@ -89,12 +89,11 @@ export default function DashboardHome() {
 
     const displayLimit = 5;
     return (
-        <div className="flex bg-white gap-4 p-2 "
-            style={{ height: "calc(100vh - 5rem)" }}>
-            <div className="flex gap-4 text-gray-900 w-full">
+        // Below lg the cards stack and the page scrolls; from lg two columns that fill at least the screen.
+        <div className="flex bg-white gap-4 p-2 lg:min-h-full">
+            <div className="flex flex-col lg:flex-row gap-4 text-gray-900 w-full">
                 {/* Left Column */}
-                <div className="w-[350px] flex flex-col space-y-4 "
-                    style={{ height: "calc(100vh - 5rem)" }}>
+                <div className="w-full lg:w-[350px] shrink-0 grid gap-4 md:grid-cols-2 lg:flex lg:flex-col">
                     {/* vertical layout with full height */}
 
                     {/* Profile Card */}
@@ -179,8 +178,7 @@ export default function DashboardHome() {
 
 
                 {/* Right Column */}
-                <div className="flex-1 flex flex-col space-y-4"
-                    style={{ height: "calc{100vh-5rem}" }}>
+                <div className="flex-1 min-w-0 flex flex-col space-y-4">
                     <ProgressGraph />
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 ">
@@ -194,15 +192,15 @@ export default function DashboardHome() {
             {/* Centered Edit Modal */}
             {
                 editMode && (
-                    <div className="fixed inset-0 bg-[#a5a5a5]/50 backdrop-blur-sm flex items-center justify-center z-50">
-                        <div className="bg-white/90 backdrop-blur-md rounded-2xl border border-[#d5d5d5] p-6 w-[700px] max-w-full space-y-4 relative flex flex-col">
+                    <div className="fixed inset-0 bg-[#a5a5a5]/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+                        <div className="bg-white/90 backdrop-blur-md rounded-2xl border border-[#d5d5d5] p-4 sm:p-6 w-[700px] max-w-full max-h-[90dvh] overflow-y-auto space-y-4 relative flex flex-col">
                             <button className="absolute top-3 right-3" onClick={() => setEditMode(false)}>
                                 <X size={20} />
                             </button>
 
                             <h2 className="text-lg font-semibold">Edit Profile</h2>
 
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div className="flex flex-col">
                                     <label className="text-[0.8rem] text-gray-400">Name</label>
                                     <Input value={profileForm.name} onChange={(e) => handleChange("name", e.target.value)} />
@@ -242,22 +240,22 @@ export default function DashboardHome() {
                                     <Input value={profileForm.interests} onChange={(e) => handleChange("interests", e.target.value)} />
                                 </div>
 
-                                <div className="flex flex-col col-span-2">
+                                <div className="flex flex-col sm:col-span-2">
                                     <label className="text-[0.8rem] text-gray-400">GitHub URL</label>
                                     <Input value={profileForm.githubUrl} onChange={(e) => handleChange("githubUrl", e.target.value)} />
                                 </div>
 
-                                <div className="flex flex-col col-span-2">
+                                <div className="flex flex-col sm:col-span-2">
                                     <label className="text-[0.8rem] text-gray-400">LinkedIn URL</label>
                                     <Input value={profileForm.linkedinUrl} onChange={(e) => handleChange("linkedinUrl", e.target.value)} />
                                 </div>
 
-                                <div className="flex flex-col col-span-2">
+                                <div className="flex flex-col sm:col-span-2">
                                     <label className="text-[0.8rem] text-gray-400">Codeforces URL</label>
                                     <Input value={profileForm.codeforcesUrl} onChange={(e) => handleChange("codeforcesUrl", e.target.value)} />
                                 </div>
 
-                                <div className="flex flex-col col-span-2">
+                                <div className="flex flex-col sm:col-span-2">
                                     <label className="text-[0.8rem] text-gray-400">LeetCode URL</label>
                                     <Input value={profileForm.leetcodeUrl} onChange={(e) => handleChange("leetcodeUrl", e.target.value)} />
                                 </div>

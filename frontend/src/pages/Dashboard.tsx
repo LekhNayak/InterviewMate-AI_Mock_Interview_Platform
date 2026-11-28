@@ -20,8 +20,9 @@ export default function Dashboard() {
         setSearchParams({ tab: menu }, { replace: true });
     };
 
+    // The area below TopNav. It scrolls; from lg, pages that fit the screen fill it with h-full.
     const scroll = (children: ReactNode) => (
-        <div className="flex-1 overflow-y-auto">{children}</div>
+        <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
     );
 
   const renderContent = () => {
@@ -37,10 +38,10 @@ export default function Dashboard() {
 
         case "Resume Analyzer":
         case "Resume ATS Checker": // the old name, for saved links
-            return <ATSChecker />;
+            return scroll(<ATSChecker />);
 
-        case "Find Jobs":  
-            return <JobFinder />;
+        case "Find Jobs":
+            return scroll(<JobFinder />);
 
         default:
             return scroll(<DashboardHome />);
@@ -48,9 +49,9 @@ export default function Dashboard() {
 };
 
     return (
-        <div className="min-h-screen flex">
+        <div className="h-dvh flex overflow-hidden">
             <Sidebar activeMenu={activeMenu} setActiveMenu={handleMenuChange} />
-            <main className="flex-1 overflow-hidden flex flex-col">
+            <main className="flex-1 min-w-0 overflow-hidden flex flex-col">
                 <TopNav path={[activeMenu || "Dashboard"]} />
                 {renderContent()}
             </main>

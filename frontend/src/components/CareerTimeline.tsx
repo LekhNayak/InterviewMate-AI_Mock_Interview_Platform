@@ -69,9 +69,9 @@ const CareerTimeline: React.FC<CareerTimelineProps> = ({
     ];
 
     return (
-        <section className="w-full py-20 px-6 ">
+        <section className="w-full py-12 md:py-20 px-0 sm:px-6">
             {/* Header */}
-            <div className="text-center mb-24">
+            <div className="text-center mb-12 md:mb-24">
                 <h2 className="text-3xl md:text-5xl font-extrabold text-gray-900 mb-4">
                     {title}
                 </h2>
@@ -81,9 +81,9 @@ const CareerTimeline: React.FC<CareerTimelineProps> = ({
             </div>
 
             {/* Timeline */}
-            <div className="relative w-full max-w-6xl mx-auto flex justify-between items-start gap-10">
+            <div className="relative w-full max-w-6xl mx-auto flex flex-col md:flex-row items-center md:items-start md:justify-between gap-10">
                 {/* Line */}
-                <div className="absolute top-[20px] left-0 right-0 border-t-4 border-dashed border-gray-300 z-0 mx-auto w-[85%]" />
+                <div className="hidden md:block absolute top-[20px] left-0 right-0 border-t-4 border-dashed border-gray-300 z-0 mx-auto w-[85%]" />
 
                 {items.map((it, index) => (
                     <div
@@ -114,10 +114,10 @@ const CareerTimeline: React.FC<CareerTimelineProps> = ({
                 ))}
             </div>
             <section
-                className="container mx-auto mt-24 rounded-[32px] px-6 md:px-16 py-10"
+                className="container mx-auto mt-16 md:mt-24 rounded-[32px] px-0 sm:px-6 md:px-16 py-10"
             >
                 <div className="w-full">
-                    <h2 className="text-3xl md:text-5xl text-center font-extrabold mb-16">
+                    <h2 className="text-3xl md:text-5xl text-center font-extrabold mb-10 md:mb-16">
                         Why Choose <span>InterviewMate?</span>
                     </h2>
 

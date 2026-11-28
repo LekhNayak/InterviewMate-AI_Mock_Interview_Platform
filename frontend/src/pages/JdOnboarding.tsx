@@ -108,11 +108,11 @@ export default function JdOnboarding() {
     };
 
     return (
-        <div className="h-screen flex overflow-hidden">
+        <div className="h-dvh flex overflow-hidden">
             <Sidebar activeMenu="Simulations" setActiveMenu={() => navigate("/dashboard?tab=Simulations")} />
-            <main className="flex-1 flex flex-col overflow-hidden">
+            <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
                 <TopNav path={["Simulations", "My Uploads"]} />
-                <div className="flex-1 overflow-y-auto px-8 py-6 w-full">
+                <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-4 sm:py-6 w-full">
                     <button
                         onClick={() => navigate("/dashboard?tab=Simulations")}
                         className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-800 mb-6 transition"
@@ -187,8 +187,8 @@ export default function JdOnboarding() {
 
             {/* Simulation Settings Modal */}
             {modalJd && (
-                <div className="fixed inset-0 bg-black/10 backdrop-blur-[2px] flex justify-center items-center z-50">
-                    <div className="bg-white relative w-[420px] p-6 rounded-3xl shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
+                <div className="fixed inset-0 bg-black/10 backdrop-blur-[2px] flex justify-center items-center z-50 p-4">
+                    <div className="bg-white relative w-full max-w-[420px] max-h-[90dvh] overflow-y-auto p-5 sm:p-6 rounded-3xl shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
                         <h2 className="text-2xl font-semibold mb-2 tracking-tight">Simulation Settings</h2>
                         <p className="text-sm text-gray-500 mb-4">Interview for: {modalJd.company}</p>
 

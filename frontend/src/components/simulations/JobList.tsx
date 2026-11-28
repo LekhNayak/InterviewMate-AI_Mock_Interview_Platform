@@ -67,7 +67,7 @@ export default function JobList({ jobs, filtered, selectedId, onSelect, search, 
                     <p className="px-4 pt-2.5 text-xs text-gray-500" aria-live="polite">
                         {filtered.length} {filtered.length === 1 ? "job" : "jobs"}{filtering ? ` of ${jobs.length}` : ""}
                     </p>
-                    <ul className="relative min-h-0 flex-1 space-y-3 overflow-y-auto p-2">
+                    <ul className="relative min-h-0 max-h-80 flex-1 space-y-3 overflow-y-auto p-2 @4xl:max-h-none">
                         {byCompany(filtered).map(([company, roles]) => (
                             <li key={company}>
                                 <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{company}</p>

@@ -12,7 +12,7 @@ const Index = () => {
             <HeroSection />
 
             {/* Features Section */}
-            <div className="px-16 pt-20">
+            <div className="px-4 sm:px-8 lg:px-16 pt-6 md:pt-20">
                 <CareerTimeline />
             </div>
 
@@ -47,7 +47,7 @@ const Index = () => {
 
 
                 {/* Info Section */}
-                <div className="px-10 py-16 grid grid-cols-1 md:grid-cols-4 gap-10 bg-[#151515] text-gray-300">
+                <div className="px-6 sm:px-10 py-12 sm:py-16 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-10 bg-[#151515] text-gray-300">
                     {/* Brand Summary */}
                     <div>
                         <h3 className="text-xl font-semibold mb-4 text-white leading-tight">
@@ -109,7 +109,7 @@ const Index = () => {
                 </div>
 
                 {/* Bottom Section */}
-                <div className="text-center text-gray-100 text-sm py-6 bg-[#151515] border-t border-gray-700">
+                <div className="text-center text-gray-100 text-sm px-4 py-6 bg-[#151515] border-t border-gray-700">
                     © 2025 InterviewMate. Empowering careers through intelligent preparation.
                 </div>
             </footer>

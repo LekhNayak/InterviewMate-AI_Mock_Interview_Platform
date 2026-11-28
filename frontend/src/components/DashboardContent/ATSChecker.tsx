@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMyJds, useResumes } from "@/lib/queries";
 import { toast } from "sonner";
 import { Briefcase, ChevronDown, FileText, Loader2, ScanSearch } from "lucide-react";
@@ -54,7 +54,7 @@ function Progress() {
         return () => clearInterval(id);
     }, []);
     return (
-        <div className="flex h-full flex-col items-center justify-center gap-4 text-gray-500">
+        <div className="flex h-full min-h-64 flex-col items-center justify-center gap-4 text-gray-500">
             <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
             <ol className="flex flex-col gap-1.5 text-sm">
                 {STEPS.map((s, i) => (
@@ -75,6 +75,14 @@ export default function ATSChecker() {
     const [style, setStyle] = useState<ScoringStyle>("auto");
     const [loading, setLoading] = useState(false);
     const [result, setResult] = useState<{ record: AtsRecord; cached: boolean } | null>(null);
+    const resultsRef = useRef<HTMLDivElement>(null);
+
+    // Below lg the results sit under the form: bring them into view when they arrive.
+    useEffect(() => {
+        if ((loading || result) && window.matchMedia("(max-width: 1023px)").matches) {
+            resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+    }, [loading, result]);
 
     const handleAnalyze = async () => {
         if (!resumeId) return toast.error("Please select a resume.");
@@ -112,11 +120,11 @@ export default function ATSChecker() {
     const styleHint = STYLES.find((s) => s.value === style)?.hint;
 
     return (
-        /* Fills exactly the space below TopNav; each panel scrolls on its own */
-        <div className="flex overflow-hidden" style={{ height: "calc(100vh - 3.5rem)" }}>
+        /* From lg: fills the space below TopNav and each panel scrolls on its own. Below lg: the form, then the results. */
+        <div className="flex flex-col lg:flex-row lg:h-full lg:overflow-hidden">
 
             {/* ── LEFT PANEL: form ── */}
-            <div className="w-[320px] shrink-0 border-r border-gray-200 flex flex-col gap-5 p-6 overflow-y-auto">
+            <div className="w-full lg:w-[320px] shrink-0 border-b lg:border-b-0 lg:border-r border-gray-200 flex flex-col gap-5 p-4 sm:p-6 lg:overflow-y-auto">
                 <div>
                     <h1 className="text-lg font-semibold text-gray-800">Resume Analyzer</h1>
                     <p className="text-xs text-gray-400 mt-0.5">Score your resume against a job, the way applicant tracking systems do</p>
@@ -194,9 +202,9 @@ export default function ATSChecker() {
             </div>
 
             {/* ── RIGHT PANEL: results, using the full width ── */}
-            <div className="min-w-0 flex-1 overflow-y-auto bg-gray-50/40 p-6">
+            <div ref={resultsRef} className="min-w-0 flex-1 scroll-mt-2 bg-gray-50/40 p-4 sm:p-6 lg:overflow-y-auto">
                 {!result && !loading && (
-                    <div className="flex flex-col items-center justify-center h-full text-gray-300 select-none">
+                    <div className="flex flex-col items-center justify-center h-full min-h-64 text-center text-gray-300 select-none">
                         <ScanSearch className="h-14 w-14 mb-3" />
                         <p className="text-sm font-medium">Results will appear here</p>
                         <p className="text-xs mt-1">Select a resume and a role or JD, then click Analyze Resume</p>
@@ -213,7 +221,7 @@ export default function ATSChecker() {
                 )}
 
                 {result && !report && (
-                    <div className="flex h-full flex-col items-center justify-center text-center text-gray-500">
+                    <div className="flex h-full min-h-64 flex-col items-center justify-center text-center text-gray-500">
                         <p className="text-sm font-medium">This result came from an older version of the ATS service.</p>
                         <p className="mt-1 text-xs">Restart or redeploy the ATS service, then run the analysis again.</p>
                     </div>

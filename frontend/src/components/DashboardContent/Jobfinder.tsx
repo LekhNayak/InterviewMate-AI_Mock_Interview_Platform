@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useProfile } from "@/lib/queries";
 import { toast } from "sonner";
 import {
@@ -30,6 +30,14 @@ export default function JobFinder() {
   const skills = profile?.skills ?? [];
   const [page, setPage] = useState(1);
   const [hasSearched, setHasSearched] = useState(false);
+  const resultsRef = useRef<HTMLDivElement>(null);
+
+  // Below lg the jobs sit under the search: bring them into view when a search starts.
+  useEffect(() => {
+    if ((loading || hasSearched) && window.matchMedia("(max-width: 1023px)").matches) {
+      resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [loading, hasSearched]);
   // The server's cursor for the next batch, and the search it belongs to.
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [searched, setSearched] = useState({ role: "", location: "" });
@@ -104,10 +112,11 @@ export default function JobFinder() {
   };
 
   return (
-    <div className="flex overflow-hidden" style={{ height: "calc(100vh - 3.5rem)" }}>
+    // From lg: two panels that fill the space below TopNav. Below lg: the search, then the jobs.
+    <div className="flex flex-col lg:flex-row lg:h-full lg:overflow-hidden">
 
       {/* LEFT PANEL */}
-      <div className="w-[320px] border-r border-gray-200 p-6 flex flex-col gap-4">
+      <div className="w-full lg:w-[320px] shrink-0 border-b lg:border-b-0 lg:border-r border-gray-200 p-4 sm:p-6 flex flex-col gap-4 lg:overflow-y-auto">
         <h1 className="text-lg font-semibold text-gray-800">Find Jobs</h1>
         <p className="text-xs text-gray-400">Search jobs based on your skills</p>
 
@@ -181,31 +190,31 @@ export default function JobFinder() {
       </div>
 
       {/* RIGHT PANEL */}
-      <div className="flex-1 flex flex-col overflow-hidden bg-gray-50/40">
-        <div className="flex-1 min-h-0 overflow-y-auto p-6">
+      <div ref={resultsRef} className="flex-1 min-w-0 flex flex-col scroll-mt-2 bg-gray-50/40 lg:overflow-hidden">
+        <div className="@container flex-1 min-h-0 p-4 sm:p-6 lg:overflow-y-auto">
 
           {!loading && !hasSearched && (
-            <div className="flex flex-col items-center justify-center h-full text-gray-300">
+            <div className="flex flex-col items-center justify-center h-full min-h-64 text-gray-300">
               <Briefcase className="h-12 w-12 mb-2" />
               <p className="text-sm">No jobs yet</p>
             </div>
           )}
 
           {loading && (
-            <div className="flex justify-center items-center h-full">
+            <div className="flex justify-center items-center h-full min-h-64">
               <Loader2 className="h-6 w-6 animate-spin" />
             </div>
           )}
 
           {!loading && hasSearched && jobs.length === 0 && (
-            <div className="flex flex-col items-center justify-center h-full text-gray-400">
+            <div className="flex flex-col items-center justify-center h-full min-h-64 text-gray-400">
               <Briefcase className="h-10 w-10 mb-2 text-gray-300" />
               <p className="text-sm">No jobs found for this search</p>
             </div>
           )}
 
           {!loading && jobs.length > 0 && (
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 @xl:grid-cols-2 @5xl:grid-cols-3">
               {jobs.map((job, i) => (
                 <div
                   key={i}
@@ -274,7 +283,7 @@ export default function JobFinder() {
 
         {/* PAGINATION */}
         {hasSearched && !loading && totalPages > 0 && (
-          <div className="border-t border-gray-200 px-6 py-3 flex items-center justify-between bg-white shrink-0">
+          <div className="border-t border-gray-200 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 bg-white shrink-0">
             <span className="text-xs text-gray-400">
               Page {page} of {totalPages} &nbsp;·&nbsp; {allJobs.length} jobs
             </span>
