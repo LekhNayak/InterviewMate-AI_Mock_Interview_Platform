@@ -10,6 +10,7 @@ import {
     LogOut,
     Briefcase,
     X,
+    Sparkle,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { clearServiceToken } from "@/lib/serviceToken";
@@ -110,9 +111,7 @@ export default function Sidebar({ activeMenu, setActiveMenu }: SidebarProps) {
                 >
                     {wide && (
                         <div className="flex items-center gap-2">
-                            <div className="bg-black text-white rounded-lg w-6 h-6 flex items-center justify-center text-[12px] font-bold">
-                                IM
-                            </div>
+                            <Sparkle aria-hidden="true" className="h-6 w-6 shrink-0 rounded-full bg-[#252525] text-white" />
                             <div>
                                 <h1 className="font-semibold text-base">InterviewMate</h1>
                                 <p className="text-xs text-gray-500">AI Interview Prep</p>
