@@ -1,6 +1,14 @@
 import HeroSection from "@/components/HeroSection";
 import CareerTimeline from "@/components/CareerTimeline";
 import bgImage from "@/assets/bg.png";
+import { Github, Linkedin, Mail, Phone } from "lucide-react";
+
+const CONTACT = {
+    email: "lekhnayak03@gmail.com",
+    phone: "+91 9326456576",
+    linkedin: "https://www.linkedin.com/in/lekh-nayak-9428aa280/",
+    github: "https://www.github.com/LekhNayak",
+};
 
 const Index = () => {
 
@@ -62,17 +70,26 @@ const Index = () => {
                     {/* Contact Info */}
                     <div>
                         <h4 className="text-sm text-gray-400 mb-3 uppercase">Contact</h4>
-                        <p className="text-sm">
-                            <a
-                                href="mailto:support@interviewmate.ai"
-                                className="underline hover:text-white"
-                            >
-                                support@interviewmate.ai
-                            </a>
-                            <br />
-                            +91 98765 43210 <br />
-                            Pune, Maharashtra, India
-                        </p>
+                        <ul className="space-y-3 text-sm">
+                            <li>
+                                <a
+                                    href={`mailto:${CONTACT.email}`}
+                                    className="flex items-center gap-2 hover:text-white"
+                                >
+                                    <Mail size={16} className="shrink-0" />
+                                    <span className="break-all">{CONTACT.email}</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a
+                                    href={`tel:${CONTACT.phone.replace(/\s/g, "")}`}
+                                    className="flex items-center gap-2 hover:text-white"
+                                >
+                                    <Phone size={16} className="shrink-0" />
+                                    {CONTACT.phone}
+                                </a>
+                            </li>
+                        </ul>
                     </div>
 
                     {/* Quick Links */}
@@ -87,30 +104,39 @@ const Index = () => {
                         </ul>
                     </div>
 
-                    {/* Newsletter + Social */}
+                    {/* Social */}
                     <div>
-                        <h4 className="text-sm text-gray-400 mb-3 uppercase">
-                            Stay Ahead in Your Interviews
-                        </h4>
-                        <a href="#" className="underline text-white text-sm font-medium">
-                            JOIN OUR NEWSLETTER →
-                        </a>
-
-                        <div className="mt-6">
-                            <p className="text-sm text-gray-400 mb-2">FOLLOW US</p>
-                            <div className="flex gap-4 text-white">
-                                <a href="#" className="hover:text-blue-400">Bē</a>
-                                <a href="#" className="hover:text-blue-400">Dr</a>
-                                <a href="#" className="hover:text-blue-400">IG</a>
-                                <a href="#" className="hover:text-blue-400">in</a>
-                            </div>
-                        </div>
+                        <h4 className="text-sm text-gray-400 mb-3 uppercase">Connect</h4>
+                        <ul className="space-y-3 text-sm">
+                            <li>
+                                <a
+                                    href={CONTACT.linkedin}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex items-center gap-2 hover:text-white"
+                                >
+                                    <Linkedin size={16} className="shrink-0" />
+                                    LinkedIn
+                                </a>
+                            </li>
+                            <li>
+                                <a
+                                    href={CONTACT.github}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex items-center gap-2 hover:text-white"
+                                >
+                                    <Github size={16} className="shrink-0" />
+                                    GitHub
+                                </a>
+                            </li>
+                        </ul>
                     </div>
                 </div>
 
                 {/* Bottom Section */}
                 <div className="text-center text-gray-100 text-sm px-4 py-6 bg-[#151515] border-t border-gray-700">
-                    © 2025 InterviewMate. Empowering careers through intelligent preparation.
+                    © {new Date().getFullYear()} InterviewMate. Empowering careers through intelligent preparation.
                 </div>
             </footer>
 
