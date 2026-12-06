@@ -34,8 +34,6 @@ models/
   Interview api_service/          Interview service: sessions, questions, speech, feedback
   Resume ATS and JD/api_service/  ATS service: ats_core/ scoring engine, optional semantic/ embeddings
   Audio_Emotion_Analysis/         The voice model and the old service's analysis, kept as the reference for the tests
-deploy/                           Docker Compose, Caddyfile and keep-alive script
-render.yaml                       Alternative Render deployment
 package.json, package-lock.json   npm workspace of the four packages, with one lockfile
 turbo.json                        Turborepo tasks: build and lint (cached), dev, setup
 scripts/python.mjs                Sets up and runs a Python service with its own .venv

@@ -118,7 +118,7 @@ The browser then saves the transcript, feedback and averaged voice reading throu
 | ATS service | Flask, pypdf, Groq (`openai/gpt-oss-120b`). Optional: sentence-transformers (`all-MiniLM-L6-v2`) and ChromaDB |
 | Voice analysis | TypeScript in a Web Worker: the original Keras model's weights, librosa's MFCC and pitch steps, libsoxr compiled to WebAssembly. Tested against the old Python service with Vitest. |
 | Storage | MongoDB, Cloudinary |
-| Hosting | Vercel for the frontend, the API, the interview service and the ATS service. Optionally Docker Compose and Caddy on one server for the ATS service, or Render. |
+| Hosting | Vercel for the frontend, the API, the interview service and the ATS service. MongoDB Atlas for the database. |
 
 ## Quick start
 
@@ -170,7 +170,7 @@ If a step fails, see [Troubleshooting](docs/troubleshooting.md).
 | [Resumes and the Resume Analyzer](docs/resume-and-ats.md) | Parsing, scoring and the analysis flow |
 | [Job search](docs/job-search.md) | How results are matched and paged |
 | [Voice analysis](docs/voice-analysis.md) | How the voice reading runs in the browser and how it is tested |
-| [Deployment](docs/deployment.md) | Vercel, Docker Compose on Oracle Cloud, Render |
+| [Deployment](docs/deployment.md) | Deploying every service on Vercel |
 | [Troubleshooting](docs/troubleshooting.md) | Common errors and fixes |
 
 ## Honest limits

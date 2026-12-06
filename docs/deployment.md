@@ -1,6 +1,6 @@
 # Deployment
 
-The frontend, the Express API, the interview service and the ATS service run on Vercel. The voice emotion reading runs in the browser, as part of the frontend, so it needs no server. The ATS service can also run in Docker on one server, behind Caddy, which gets HTTPS certificates automatically. `render.yaml` describes an alternative on Render.
+The frontend, the Express API, the interview service and the ATS service run on Vercel. The voice emotion reading runs in the browser, as part of the frontend, so it needs no server. MongoDB runs on Atlas.
 
 | Hostname | Runs on | Service |
 |---|---|---|
@@ -12,103 +12,6 @@ The frontend, the Express API, the interview service and the ATS service run on 
 Set them up in this order: the interview service and the ATS service, then the API, then the frontend. Each step needs the URLs of the one before it.
 
 The interview works without the ATS service. Without it, the Resume Analyzer fails.
-
-## Optional: the ATS service on a server
-
-Skip this section if the ATS service runs on Vercel. These steps use an Oracle Cloud ARM machine. Any Linux server with Docker and about 4 GB of memory works the same way from step 4.
-
-### 1. Create the machine
-
-Create a **VM.Standard.A1.Flex** instance with 2 OCPU, 12 GB RAM and Ubuntu 22.04 or 24.04 (ARM build). Check Oracle's current Always Free limits before you create it.
-
-If you get "Out of host capacity", try another availability domain or retry later. It is a capacity limit, not an account problem.
-
-Save the SSH private key when prompted. You cannot download it again.
-
-### 2. Point DNS at the machine
-
-Add an A record named `ats` with the instance's public IP.
-
-Do this before step 6. Caddy requests certificates when it starts, and the request fails if the names do not resolve yet.
-
-### 3. Open ports 80 and 443 in both places
-
-Oracle filters traffic at two layers.
-
-In the **Virtual Cloud Network**, open the security list and add ingress rules with source `0.0.0.0/0` for TCP ports 80 and 443.
-
-Then open them on the instance, because Oracle's Ubuntu images drop everything except SSH:
-
-```bash
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
-sudo netfilter-persistent save
-```
-
-If the security list is open and connections still hang, check these rules.
-
-### 4. Install Docker
-
-```bash
-sudo apt-get update && sudo apt-get install -y ca-certificates curl git
-curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker $USER
-```
-
-Log out and back in so the group change applies.
-
-### 5. Clone and configure
-
-```bash
-git clone https://github.com/LekhNayak/InterviewMate-AI_Mock_Interview_Platform.git interviewmate
-cd interviewmate
-```
-
-Create the `.env` files from each service's `exampleENV.txt`. They are gitignored, so write them on the server. [Setup](setup.md) explains every variable.
-
-| File | Variables |
-|---|---|
-| `models/Resume ATS and JD/api_service/.env` | `GROQ_API_KEY`, `GROQ_MODEL`, `SERVICE_TOKEN_SECRET` |
-
-Make one `SERVICE_TOKEN_SECRET` with `openssl rand -hex 32` and use it in that file, on the interview service and on the API in Vercel. Do not leave it empty. The services are on the internet, and without it anyone can use them, and your Groq and Sarvam keys with them.
-
-`docker-compose.yml` sets `PORT`, and its value overrides those files.
-
-Edit `deploy/Caddyfile` and `deploy/keepalive.sh` if you use a hostname other than `ats.lekh.online`.
-
-### 6. Start
-
-```bash
-cd deploy
-docker compose up -d --build --remove-orphans
-```
-
-`--remove-orphans` stops containers that older versions of this file ran here: the API and the emotion service.
-
-The first build is slow because the image includes PyTorch for the optional embedding engine. Watch it with `docker compose logs -f`, then check your own hostname:
-
-```bash
-curl https://ats.example.com/api/health
-curl -X POST https://ats.example.com/api/analyze
-```
-
-The last one must answer `401` with `Sign in to use this service`. If it answers `400`, `SERVICE_TOKEN_SECRET` is missing from the ATS service's `.env`.
-
-### 7. Keep-alive job
-
-`deploy/keepalive.sh` pings the services and keeps the CPU busy for 60 seconds. It is there because Oracle reclaims free instances that stay idle for 7 days. The thresholds are described in the script.
-
-```bash
-chmod +x ~/interviewmate/deploy/keepalive.sh
-sudo touch /var/log/keepalive.log && sudo chown $USER /var/log/keepalive.log
-crontab -e
-```
-
-Add this line:
-
-```
-*/10 * * * * /home/ubuntu/interviewmate/deploy/keepalive.sh >> /var/log/keepalive.log 2>&1
-```
 
 ## Vercel: the interview service
 
@@ -146,8 +49,6 @@ Vercel finds the Flask `app` in [main.py](../models/Resume%20ATS%20and%20JD/api_
 
 An analysis takes about 10 seconds and makes two or three Groq calls. With one Groq key, several analyses in a row can wait on the free tier's per-minute token limit; backup keys avoid that.
 
-The server in `deploy/` can still run the ATS service instead. Its Docker image includes the optional embedding engine.
-
 ## Vercel and the monorepo
 
 The repository is an npm workspace with one `package-lock.json` at the root, run with Turborepo. Each Vercel project keeps its own root directory (`backend`, `frontend` or `models/Interview api_service`), and Vercel installs from the repository root by itself. Leave the install and build commands at their defaults.
@@ -166,7 +67,7 @@ Vercel runs the Express app in `backend/src/index.js` as one function. The file 
 |---|---|
 | `NODE_ENV` | `production`. Makes the login cookie `Secure` and `SameSite=None`. |
 | `ML_SERVER` | `https://interviewmate-ats.lekh.online`, with no trailing slash |
-| `SERVICE_TOKEN_SECRET` | The same value as on the Oracle machine |
+| `SERVICE_TOKEN_SECRET` | The same value as on the interview service and the ATS service |
 | `MONGO_URI`, `SECRET_KEY` | Atlas connection string, and a long random string that signs the login cookie |
 | `GROQ_API_KEY`, `GROQ_MODEL` | Groq key and `openai/gpt-oss-120b` |
 | `GROQ_API_KEY_2`, `_3`, ... | Optional backup Groq keys |
@@ -208,21 +109,12 @@ They are built into the bundle, so redeploy after changing them. `frontend/turbo
 
 Vercel redeploys its projects when you push to the production branch.
 
-On the server:
-
-```bash
-cd ~/interviewmate && git pull
-cd deploy && docker compose up -d --build --remove-orphans
-```
-
 ### Switching off the old emotion service
 
 Earlier versions ran the voice analysis as a separate emotion service. If you deployed it, it is no longer called once the new frontend is live:
 
-1. On the server, pull and run `docker compose up -d --build --remove-orphans` as above. That stops the `emotion` container, and Caddy stops serving `emotion.lekh.online`.
-2. Delete the `emotion` DNS record.
-3. Remove `VITE_EMOTION_API` from the frontend project on Vercel.
-4. On Render, delete `interviewmate-emotion-service` if it exists. Removing it from `render.yaml` does not delete it.
+1. Delete the `emotion` DNS record.
+2. Remove `VITE_EMOTION_API` from the frontend project on Vercel.
 
 ## Notes
 
@@ -230,11 +122,3 @@ Earlier versions ran the voice analysis as a separate emotion service. If you de
 - The API signs a 5-minute token for each ATS request. The browser gets 3-hour tokens for the interview service.
 - When an interview starts, the browser downloads the voice analysis files, about 1.3 MB (the model weights and the resampler). They have hashed names under `/assets/`, so browsers keep them in their cache.
 - To run the API in Docker yourself, build from the repository root: `docker build -f backend/Dockerfile .` The Dockerfile uses `turbo prune` to install only what the backend needs.
-
-## Render
-
-`render.yaml` creates the API and the two Python services on Render's free plan. All of them run natively.
-
-- Set the keys marked `sync: false` in the dashboard, with the same `SERVICE_TOKEN_SECRET` on all four services.
-- Set `ML_SERVER` on the backend to the full URL of the ATS service after its first deploy.
-- The ATS service is a tight fit in 512 MB of memory and may run out on the first analysis.
