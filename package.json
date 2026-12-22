@@ -14,6 +14,7 @@
     "dev:interview": "turbo run dev --filter=frontend --filter=backend --filter=interview-service",
     "build": "turbo run build",
     "lint": "turbo run lint",
+    "test": "npm test -w frontend && npm test -w backend",
     "setup:python": "turbo run setup --concurrency=1"
   },
   "devDependencies": {

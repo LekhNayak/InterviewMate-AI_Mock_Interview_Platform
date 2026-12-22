@@ -6,8 +6,8 @@ InterviewMate is a React frontend, an Express API and two Flask services. The vo
 
 | From | To | Login checked |
 |---|---|---|
-| Browser | Express API | Yes, by JWT cookie, on every route except sign-up, login, the demo routes, logout, `GET /api/companies` and `/health` |
-| Browser | Interview service | By a short-lived token from the API, if `SERVICE_TOKEN_SECRET` is set. A session then belongs to the user who started it. Audio files are public under random names. |
+| Browser | Express API | Yes, by JWT cookie, on every route except sign-up, login, password reset, the demo routes, logout and `/health` |
+| Browser | Interview service | By a short-lived token from the API, if `SERVICE_TOKEN_SECRET` is set. A session then belongs to the user who started it. |
 | Express API | ATS service | By a 5-minute token the API signs for each request, if `SERVICE_TOKEN_SECRET` is set |
 | Browser | Codeforces API, a public LeetCode API | Not applicable. These are public profile lookups for the dashboard. |
 
@@ -24,9 +24,9 @@ frontend/                         React app (Vite)
   voice-check/                    Developer page for browser_check.py, served only by the dev server
 backend/                          Express API
   src/index.js                    App entry, CORS list, route mounting
-  src/routes/ src/handlers/       One file per area: user, parser, jd, ats, interview, company, jobs
+  src/routes/ src/handlers/       One file per area: user, parser, jd, ats, interview, jobs
   src/models/                     Mongoose schemas
-  src/middleware/                 Login check, Multer upload
+  src/middleware/                 Login check, rate limits, Multer upload
   src/utils/groqJson.js           Token budget and JSON parsing for Groq replies
   src/utils/pdfText.js            Text extraction from PDFs
   src/config/                     MongoDB, Cloudinary, cookie and mail settings
@@ -49,9 +49,10 @@ The **Resume Building** tab is `DashboardContent/ResumeBuilder.tsx`. The dashboa
 2. `POST /api/user/signup/complete` checks the code, with at most 5 attempts per code, hashes the password with bcrypt (cost 12) and sets the login cookie.
 3. The cookie is called `token`, is HTTP-only and holds a JWT that expires after 7 days. In production it is `Secure` and `SameSite=None`. Locally it is `SameSite=Lax`.
 4. `userAuth` in [auth.middleware.js](../backend/src/middleware/auth.middleware.js) reads the cookie, loads the user and answers 401 if any step fails.
-5. `POST /api/user/demo-login` opens a session for the account named by `DEMO_EMAIL` without a password. That account cannot be deleted or have its password changed.
-6. `GET /api/user/service-token` gives a signed-in user the token for the interview service.
-7. `DELETE /api/user/delete` removes the account with its resumes, job descriptions, ATS results and interviews.
+5. `POST /api/user/password-reset/request` and `/complete` set a new password with an emailed code, under the same limits. Changing or resetting a password ends every session that started before it.
+6. `POST /api/user/demo-login` opens a session for the account named by `DEMO_EMAIL` without a password. That account cannot be deleted or have its password changed.
+7. `GET /api/user/service-token` gives a signed-in user the token for the interview service.
+8. `DELETE /api/user/delete` removes the account with its resumes, job descriptions, ATS results and interviews.
 
 ## Data model
 
@@ -59,14 +60,14 @@ All collections are in MongoDB through Mongoose.
 
 | Model | Main fields |
 |---|---|
-| User | name, email, password (hash), age, gender, GitHub, LinkedIn, Codeforces and LeetCode URLs, skills, interests |
+| User | name, email, password (hash), passwordChangedAt, age, gender, GitHub, LinkedIn, Codeforces and LeetCode URLs, skills, interests |
 | OTP | email, otp, attempts, createdAt (expires after 300 seconds) |
 | ParsedResume | userId, title, pdfUrl, source and sourceName (PDF, .tex or made in the builder), header (name, email, phone, location, links), sections, layout, importReport |
 | JobDescription | url, title, company, location, description, requiredSkills, jobType, uploadedBy, isPublic |
 | ATS | user, resume, jobDescription or jobRole, inputKey, score, verdict, style, report (the service's full answer), and older summary fields filled from it: jdMatch, missingKeywords, profileSummary, technicalSkillsMatch, softSkillsMatch, experienceAlignment, improvementSuggestions, projectsAnalysis, overallComment, localAtsScore |
 | AtsRubric | key (JD and its last update, or a role), rubric. Unused rubrics expire after 90 days. |
 | Interview | userId, type, interviewType, role, company, level, duration, transcript, feedback (rating, four scores, summary, strengths, areas, next steps, voice emotion), jdId, resumeId, optional video |
-| Company | name, role, brief, type, mode, color, link, pdf. Not used by the frontend. |
+| RateLimit | _id (limit, IP address and 15-minute window), count, expiresAt (removed when the window ends) |
 
 A resume's `sections` are in order, and each is a paragraph, dated entries, skill groups or a list. [backend/src/utils/resumeFormat.js](../backend/src/utils/resumeFormat.js) defines the format and cleans every resume the API stores. Resumes saved before it have fixed fields (objective, education, skills, projects, activities), which are converted when read and removed on the next save.
 

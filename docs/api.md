@@ -10,7 +10,9 @@ Local base URLs:
 
 The voice emotion reading has no API. It runs in the browser; see [Voice analysis](voice-analysis.md).
 
-In the Express tables, **Login** means the `token` cookie is required. Browser calls must send `credentials: "include"`. Without a valid cookie the answer is 401.
+In the Express tables, **Login** means the `token` cookie is required. Browser calls must send `credentials: "include"`. Without a valid cookie the answer is 401. A `POST`, `PUT`, `PATCH` or `DELETE` whose `Origin` header is not in the CORS list gets 403.
+
+Each IP address can ask for 10 emailed codes and make 30 password or code attempts in 15 minutes. After that the answer is 429 with a `Retry-After` header.
 
 ## Users
 
@@ -18,6 +20,8 @@ In the Express tables, **Login** means the `token` cookie is required. Browser c
 |---|---|---|---|
 | POST | `/user/signup/request-otp` | No | Email a six-digit code. Body: `email`. |
 | POST | `/user/signup/complete` | No | Create the account and set the cookie. Body: `name`, `email`, `password`, `otp`. |
+| POST | `/user/password-reset/request` | No | Email a six-digit code if the address has an account. The answer is the same either way. Body: `email`. |
+| POST | `/user/password-reset/complete` | No | Set a new password, end older sessions and set the cookie. Body: `email`, `password`, `otp`. |
 | POST | `/user/login` | No | Set the cookie. Body: `email`, `password`. |
 | GET | `/user/demo` | No | Whether the demo account is available |
 | POST | `/user/demo-login` | No | Set the cookie for the demo account |
@@ -25,7 +29,7 @@ In the Express tables, **Login** means the `token` cookie is required. Browser c
 | GET | `/user/profile` | Yes | Current user |
 | PUT | `/user/update` | Yes | Update name, age, gender, skills, interests and profile URLs |
 | PUT | `/user/logout` | No | Clear the cookie |
-| PATCH | `/user/change-password` | Yes | Body: `currentPassword`, `newPassword` |
+| PATCH | `/user/change-password` | Yes | Body: `currentPassword`, `newPassword`. Ends every other session. |
 | DELETE | `/user/delete` | Yes | Delete the account and its data |
 
 ## Resumes
@@ -68,7 +72,6 @@ In the Express tables, **Login** means the `token` cookie is required. Browser c
 | GET | `/interview/type/:type` | Yes | Your interviews of a type |
 | GET | `/interview/resume/:resumeId` | Yes | Your interviews for a resume |
 | GET | `/interview/jd/:jdId` | Yes | Your interviews for a job description |
-| POST | `/interview/create` | Yes | Upload a `videoFile` to Cloudinary and save an interview. Not used by the app. |
 
 ## Jobs
 
@@ -80,13 +83,11 @@ In the Express tables, **Login** means the `token` cookie is required. Browser c
 
 | Method | Path | Login | Purpose |
 |---|---|---|---|
-| GET | `/companies` | No | List companies. Not used by the app. |
-| POST | `/companies` | Yes | Add a company. Not used by the app. |
 | GET | `/health` (at the root, not under `/api`) | No | Server and database state |
 
 ## Interview service
 
-JSON bodies unless noted. If `SERVICE_TOKEN_SECRET` is set, every endpoint except `/health` and the audio files needs an `Authorization: Bearer` token from `GET /user/service-token`, and a session can only be used by the user who started it.
+JSON bodies unless noted. If `SERVICE_TOKEN_SECRET` is set, every endpoint except `/health` needs an `Authorization: Bearer` token from `GET /user/service-token`, and a session can only be used by the user who started it.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -109,7 +110,11 @@ JSON bodies unless noted. If `SERVICE_TOKEN_SECRET` is set, every endpoint excep
 
 It returns `session_id` and `status: "waiting_intro"`.
 
-`submit_intro` and `submit_answer` take `session_id` and `text`, or a multipart form with `session_id` and `audio`. Audio can be mp3, wav, webm, m4a, ogg or flac, up to 4 MB, which is Vercel's limit for a request. A larger upload gets `413`. A reply to an answer looks like this:
+`submit_intro` and `submit_answer` take `session_id` and `text`, or a multipart form with `session_id` and `audio`. Audio can be mp3, wav, webm, m4a, ogg or flac, up to 4 MB, which is Vercel's limit for a request. A larger upload gets `413`. A failed model call gets `502`, and nothing is saved.
+
+`submit_answer` also takes an optional `turn` in the JSON body: how many interviewer messages the client has received. If the session already has more, the answer was saved and only its reply was lost, so the service sends that reply again instead of saving the answer twice. A repeated `submit_intro` works the same way without `turn`.
+
+A reply to an answer looks like this:
 
 ```json
 {
@@ -122,7 +127,7 @@ It returns `session_id` and `status: "waiting_intro"`.
 }
 ```
 
-When the interview ends, `state` is `completed` and `action` is `end_interview`. `audio_url` is the interviewer's voice as a `data:` URL (16 kHz WAV) that an `<audio>` element plays directly. It is `null` if speech fails, or if the reply is too long to fit in one response (about 95 seconds of speech). The reply to `submit_intro` has no `action` or `questions_count`.
+When the interview ends, `state` is `completed` and `action` is `end_interview`. `audio_url` is the interviewer's voice as a `data:` URL (16 kHz WAV) that an `<audio>` element plays directly. It is `null` if speech fails, or if the reply is too long to fit in one response (about 95 seconds of speech). The reply to `submit_intro` has the same fields.
 
 `get_feedback` returns `session_id`, `role`, `timestamp` and a `feedback` object with `overall_rating`, `scores`, `summary`, `strengths`, `areas_for_improvement` and `recommended_next_steps`.
 
@@ -134,11 +139,11 @@ When the interview ends, `state` is `completed` and `action` is `end_interview`.
 | GET | `/debug/db` | Resume bank path and size. 404 when the semantic engine is off. |
 | POST | `/analyze` | Score a resume against a job description or a job role |
 
-`/analyze` takes a multipart form (or JSON) with:
+`/analyze` takes a multipart form with:
 
 | Field | Value |
 |---|---|
-| `file` or `resume_url` | The resume PDF, up to 4 MB |
+| `file` | The resume PDF, up to 4 MB |
 | `jd_text` or `job_role` | The job description, or a role name when there is none |
 | `style` | Optional: `auto`, `balanced`, `keyword`, `skills`, `experienced` or `entry` |
 | `rubric` | Optional: the `rubric` an earlier answer returned for the same job, as JSON. The requirements, and so the score, then stay the same. |
