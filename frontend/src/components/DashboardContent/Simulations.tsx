@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { invalidate, queryKeys, useJds } from "@/lib/queries";
 import { queryClient } from "@/lib/queryClient";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { FolderOpen, MessageSquareText, Upload } from "lucide-react";
 import type { JobDescription } from "@/types";
@@ -32,7 +32,8 @@ export default function Simulations({ search, setSearch }: SimulationsProps) {
     const { data, isError } = useJds<JobDescription>();
     const jobs = isError ? [] : data ?? null;
     const [mode, setMode] = useState<WorkMode>("All");
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [params] = useSearchParams(); // "job" is set by the Simulate button in My Uploads
+    const [selectedId, setSelectedId] = useState<string | null>(params.get("job"));
     const [uploadOpen, setUploadOpen] = useState(false);
 
     useEffect(() => {

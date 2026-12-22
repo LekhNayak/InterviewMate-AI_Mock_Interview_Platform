@@ -122,10 +122,11 @@ export default function JobFinder() {
 
         {/* Role Input */}
         <div>
-          <label className="text-[11px] font-semibold text-gray-400 uppercase">
+          <label htmlFor="job-role" className="text-[11px] font-semibold text-gray-400 uppercase">
             Role
           </label>
           <input
+            id="job-role"
             value={role}
             onChange={(e) => setRole(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -136,12 +137,13 @@ export default function JobFinder() {
 
         {/* Location Filter */}
         <div>
-          <label className="text-[11px] font-semibold text-gray-400 uppercase">
+          <label htmlFor="job-location" className="text-[11px] font-semibold text-gray-400 uppercase">
             Location
           </label>
           <div className="relative mt-1">
             <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
             <input
+              id="job-location"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               onKeyDown={handleKeyDown}

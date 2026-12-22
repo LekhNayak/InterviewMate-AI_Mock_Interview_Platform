@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Video, VideoOff, Mic, MicOff, PhoneOff, Send, MessageSquare, BookOpenCheck, Loader2, X, Star, TrendingUp, AlertCircle, Lightbulb } from "lucide-react";
+import { Video, VideoOff, Mic, Square, PhoneOff, Send, MessageSquare, BookOpenCheck, Loader2, Star, TrendingUp, AlertCircle, Lightbulb } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { summarizeEmotions } from "@/lib/emotion";
 import { errorMessage } from "@/lib/errors";
 import { serviceAuthHeaders } from "@/lib/serviceToken";
@@ -14,6 +15,17 @@ import type { EmotionResult, EmotionSummary } from "@/types";
 const API_BASE_URL = import.meta.env.VITE_INTERVIEW_API;
 const BACKEND_URL = import.meta.env.VITE_API_BASE_URL;
 const EMOTION_WAIT_MS = 8000;
+// The interview service takes 4 MB, which is a little over 4 minutes at the browsers' usual bitrate.
+const MAX_RECORDING_MS = 3 * 60 * 1000;
+
+/** The camera and microphone, or only the microphone when the camera is missing or in use. */
+const openMedia = async () => {
+    try {
+        return await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    } catch (err) {
+        return navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => { throw err; });
+    }
+};
 
 // Define the state for the interview session
 type InterviewState = "initial" | "waiting_intro" | "in_interview" | "completed";
@@ -55,19 +67,15 @@ const FeedbackModal: React.FC<{ feedback: Feedback, onClose: () => void }> = ({ 
     const ratingRing = rating >= 8 ? "border-green-200 bg-green-50" : rating >= 5 ? "border-yellow-200 bg-yellow-50" : "border-red-200 bg-red-50";
 
     return (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl shadow-[0_8px_32px_rgba(0,0,0,0.14)] w-full max-w-2xl max-h-[88vh] flex flex-col">
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent aria-describedby={undefined} className="flex max-h-[88dvh] flex-col gap-0 rounded-3xl border-0 bg-white p-0 sm:max-w-2xl">
 
                 {/* Header */}
-                <div className="flex items-center justify-between px-4 sm:px-6 py-4 sm:py-5 border-b border-gray-100 shrink-0">
-                    <div className="flex items-center gap-2">
-                        <BookOpenCheck className="h-5 w-5 text-gray-700" />
-                        <h2 className="text-lg font-semibold text-gray-800">Interview Feedback</h2>
-                    </div>
-                    <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-gray-100 transition">
-                        <X className="h-5 w-5 text-gray-500" />
-                    </button>
-                </div>
+                <DialogHeader className="px-4 sm:px-6 py-4 sm:py-5 border-b border-gray-100 shrink-0">
+                    <DialogTitle className="flex items-center gap-2 text-lg font-semibold text-gray-800">
+                        <BookOpenCheck className="h-5 w-5 text-gray-700" /> Interview Feedback
+                    </DialogTitle>
+                </DialogHeader>
 
                 {/* Scrollable body */}
                 <div className="overflow-y-auto flex-1 px-4 sm:px-6 py-5 flex flex-col gap-4">
@@ -161,8 +169,8 @@ const FeedbackModal: React.FC<{ feedback: Feedback, onClose: () => void }> = ({ 
                         Close
                     </button>
                 </div>
-            </div>
-        </div>
+            </DialogContent>
+        </Dialog>
     );
 };
 
@@ -213,11 +221,10 @@ export default function WebinarUI() {
 
     // --- State for Media and UI ---
     const [hasMedia, setHasMedia] = useState(false);
-    const [audioEnabled] = useState(true);
+    const [textOnly, setTextOnly] = useState(false); // no camera or microphone: answers are typed
     const [videoEnabled, setVideoEnabled] = useState(true);
     const [permissionError, setPermissionError] = useState<string | null>(null);
     const [liveTime, setLiveTime] = useState(0); // seconds
-    const liveIntervalRef = useRef<number | null>(null);
     const [currentTime, setCurrentTime] = useState(new Date());
 
     // --- NEW State for Recording and Transcription ---
@@ -232,6 +239,11 @@ export default function WebinarUI() {
     const [isProcessing, setIsProcessing] = useState(false);
     const [feedback, setFeedback] = useState<Feedback | null>(null);
     const [showFeedbackModal, setShowFeedbackModal] = useState(false); // New state for modal
+    const [confirmLeave, setConfirmLeave] = useState(false);
+
+    const isLive = interviewState === "waiting_intro" || interviewState === "in_interview";
+    // Leaving now would lose the interview: it is saved together with its feedback.
+    const isUnsaved = isLive || (interviewState === "completed" && !feedback);
 
     // --- Time Formatting Helper ---
     const formatTime = (s: number) => {
@@ -244,28 +256,48 @@ export default function WebinarUI() {
     // The voice analysis worker holds the model and the resampler. Free them when the page closes.
     useEffect(() => releaseVoiceAnalysis, []);
 
+    // The browser asks before a reload or a closed tab throws the interview away.
+    useEffect(() => {
+        if (!isUnsaved) return;
+        const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+        window.addEventListener("beforeunload", warn);
+        return () => window.removeEventListener("beforeunload", warn);
+    }, [isUnsaved]);
+
+    // Leaving the page discards an unfinished recording.
+    const discardRecording = () => {
+        const recorder = recorderRef.current;
+        recorderRef.current = null;
+        if (!recorder || recorder.state === "inactive") return;
+        recorder.onstop = null;
+        recorder.stop();
+    };
+
+    const showStream = (s: MediaStream) => {
+        streamRef.current = s;
+        if (videoRef.current) {
+            videoRef.current.srcObject = s;
+            videoRef.current.play().catch(e => console.warn("Camera preview did not play:", e));
+        }
+        setVideoEnabled(s.getVideoTracks().length > 0);
+        setHasMedia(true);
+        setTextOnly(false);
+        setPermissionError(null);
+    };
+
     // --- Media Setup and Cleanup (Initial useEffect) ---
     useEffect(() => {
         let left = false;
 
         const initMedia = async () => {
             try {
-                // Request both video and audio access
-                const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                const s = await openMedia();
                 if (left) {
                     // The page was closed while the permission prompt was open.
                     s.getTracks().forEach(t => t.stop());
                     return;
                 }
-                streamRef.current = s;
-
-                // Attach the stream to the video element
-                if (videoRef.current) {
-                    videoRef.current.srcObject = s;
-                    videoRef.current.play().catch(e => console.warn("Camera preview did not play:", e));
-                }
-                setHasMedia(true);
-                setPermissionError(null);
+                showStream(s);
             } catch (err) {
                 console.error("Media access error:", err);
                 setPermissionError(errorMessage(err, "Permission denied. Check your browser settings."));
@@ -278,13 +310,7 @@ export default function WebinarUI() {
         return () => {
             left = true;
             if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
-            if (liveIntervalRef.current) clearInterval(liveIntervalRef.current);
-            if (recorderRef.current) {
-                // Leaving the page discards an unfinished recording.
-                recorderRef.current.onstop = null;
-                if (recorderRef.current.state !== "inactive") recorderRef.current.stop();
-                recorderRef.current = null;
-            }
+            discardRecording();
             if (audioRef.current) {
                 audioRef.current.pause();
                 audioRef.current = null;
@@ -295,19 +321,10 @@ export default function WebinarUI() {
     // --- Timer and Current Time Effects ---
     useEffect(() => {
         // Live time counter
-        if (videoEnabled && hasMedia) {
-            if (!liveIntervalRef.current) {
-                liveIntervalRef.current = window.setInterval(() => {
-                    setLiveTime(prev => prev + 1);
-                }, 1000);
-            }
-        } else {
-            if (liveIntervalRef.current) {
-                clearInterval(liveIntervalRef.current);
-                liveIntervalRef.current = null;
-            }
-        }
-    }, [videoEnabled, hasMedia]);
+        if (!isLive) return;
+        const interval = setInterval(() => setLiveTime(prev => prev + 1), 1000);
+        return () => clearInterval(interval);
+    }, [isLive]);
 
     useEffect(() => {
         // Clock
@@ -370,32 +387,42 @@ export default function WebinarUI() {
             }
 
             setInput("");
+            audioRef.current?.pause(); // or the recording picks up the interviewer's voice
 
             let mimeType = "audio/webm";
             if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = "";
 
             const recorder = new MediaRecorder(new MediaStream(audioTracks), { mimeType });
             const chunks: Blob[] = [];
+            let limit = 0;
 
             recorder.ondataavailable = (event) => {
                 if (event.data.size > 0) chunks.push(event.data);
             };
 
-            recorder.onstart = () => setIsRecording(true);
+            recorder.onstart = () => {
+                setIsRecording(true);
+                limit = window.setTimeout(() => {
+                    addStatus("Recording stopped at 3 minutes. Review the text, and type anything that is missing.");
+                    recorder.stop();
+                }, MAX_RECORDING_MS);
+            };
             recorder.onstop = () => {
+                clearTimeout(limit);
                 setIsRecording(false);
                 recorderRef.current = null;
                 if (chunks.length > 0) transcribeAudio(new Blob(chunks, { type: chunks[0].type }));
             };
 
             recorder.onerror = () => {
+                clearTimeout(limit);
                 setIsRecording(false);
                 addStatus("Recording error occurred. Please try typing your answer.");
             };
 
             recorder.start();
             recorderRef.current = recorder;
-            addStatus("Recording started. Click the mic icon again to stop and transcribe.");
+            addStatus("Recording started. Click the button again to stop and transcribe.");
 
         } catch (error) {
             console.error("Failed to start recording:", error);
@@ -422,7 +449,8 @@ export default function WebinarUI() {
         pendingEmotionsRef.current.push(analyzeEmotion(audioBlob));
 
         const formData = new FormData();
-        formData.append("audio", audioBlob, "user_answer.webm");
+        // Safari records MP4. The name's extension tells the service which format this is.
+        formData.append("audio", audioBlob, audioBlob.type.includes("mp4") ? "user_answer.m4a" : "user_answer.webm");
 
         try {
             const response = await fetch(`${API_BASE_URL}/transcribe_audio`, {
@@ -507,8 +535,8 @@ export default function WebinarUI() {
     };
 
 
-    // The service did not record this message, so take it out of the chat and
-    // put it back in the box. Otherwise a retry would save the answer twice.
+    // Take a message that got no reply out of the chat and put it back in the box,
+    // so that sending it again does not show it twice.
     const returnUnsent = (text: string, reason: string) => {
         setMessages(prev => {
             const last = prev.map(m => m.sender).lastIndexOf("user");
@@ -540,7 +568,13 @@ export default function WebinarUI() {
             const response = await fetch(endpoint, {
                 method: "POST",
                 headers: { "Content-Type": "application/json", ...(await serviceAuthHeaders()) },
-                body: JSON.stringify({ session_id: sessionId, text: userMessage })
+                body: JSON.stringify({
+                    session_id: sessionId,
+                    text: userMessage,
+                    // How many interviewer messages are shown. If an earlier try was saved and only its
+                    // reply got lost, the service sees this is behind and sends that reply again.
+                    turn: messages.filter(m => m.type === "question").length,
+                })
             });
             const data: InterviewResponse = await response.json();
 
@@ -580,7 +614,10 @@ export default function WebinarUI() {
             invalidate(queryKeys.interviews);
         } catch (err) {
             console.error("Failed to save interview session:", err);
-            toast.error("The interview could not be saved to Reviews.");
+            toast.error("The interview could not be saved to Reviews.", {
+                duration: Infinity,
+                action: { label: "Try again", onClick: () => saveInterview(fb) },
+            });
         }
     };
 
@@ -633,14 +670,7 @@ export default function WebinarUI() {
         // Re-run initial media setup to attempt permission grant again
         if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
         try {
-            const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-            streamRef.current = s;
-            if (videoRef.current) {
-                videoRef.current.srcObject = s;
-                videoRef.current.play().catch(e => console.warn("Camera preview did not play:", e));
-            }
-            setHasMedia(true);
-            setPermissionError(null);
+            showStream(await openMedia());
         } catch (err) {
             setPermissionError(errorMessage(err, "Permission denied"));
         }
@@ -668,9 +698,12 @@ export default function WebinarUI() {
         navigate("/dashboard");
     };
 
+    const requestLeave = () => (isUnsaved ? setConfirmLeave(true) : endCall());
+
     // --- JSX Rendering ---
     const isStartable = interviewState === "initial" && !sessionId && !isProcessing;
-    const isReadyForInput = (interviewState === "waiting_intro" || interviewState === "in_interview") && sessionId;
+    const isReadyForInput = isLive && sessionId;
+    const canSend = input.trim() && isReadyForInput && !isProcessing && !isRecording;
 
     return (
         // From lg: the camera and the chat side by side. Below lg: the camera on top, the chat filling the rest.
@@ -699,22 +732,23 @@ export default function WebinarUI() {
                         {/* 'You' label and Audio Status */}
                         <div className="absolute bottom-4 left-4 text-white text-lg font-bold">You</div>
                         <div className="absolute bottom-4 right-4 p-2 rounded-full bg-black/50">
-                            {audioEnabled ? <Mic size={20} className="text-white" /> : <MicOff size={20} className="text-red-500" />}
+                            <Mic size={20} className="text-white" />
                         </div>
                     </div>
 
 
                     {/* Overlay for Camera Access Required */}
-                    {!hasMedia && (
+                    {textOnly && <p className="px-6 text-center text-sm text-neutral-400">No camera or microphone. Type your answers in the chat.</p>}
+                    {!hasMedia && !textOnly && (
                         <div className="absolute inset-0 flex items-center justify-center bg-white/90 z-30 p-4">
                             <div className="bg-white text-black rounded-xl shadow-xl p-5 sm:p-8 text-center border border-neutral-300">
                                 <div className="mb-4 font-bold text-xl">
-                                    Camera & Microphone Access Required
+                                    Camera & Microphone Access
                                 </div>
                                 <p className="mb-4 text-neutral-600">
-                                    The interview requires your video and audio input.
+                                    Allow them to answer by voice. Your video is not recorded. You can also type every answer.
                                 </p>
-                                <div className="flex gap-3 justify-center">
+                                <div className="flex flex-wrap gap-3 justify-center">
                                     <button
                                         onClick={handleEnable}
                                         className="px-6 py-2 bg-black text-white font-medium rounded-lg hover:bg-gray-800 transition-colors"
@@ -722,7 +756,13 @@ export default function WebinarUI() {
                                         Enable Media
                                     </button>
                                     <button
-                                        onClick={endCall}
+                                        onClick={() => setTextOnly(true)}
+                                        className="px-6 py-2 border border-black rounded-lg hover:bg-neutral-100 transition-colors"
+                                    >
+                                        Type my answers
+                                    </button>
+                                    <button
+                                        onClick={requestLeave}
                                         className="px-6 py-2 border border-black rounded-lg hover:bg-neutral-100 transition-colors"
                                     >
                                         Exit
@@ -755,6 +795,7 @@ export default function WebinarUI() {
                     <button
                         onClick={toggleVideo}
                         disabled={!hasMedia}
+                        aria-label={videoEnabled ? "Turn the camera off" : "Turn the camera on"}
                         className={`p-3 rounded-full transition-colors ${videoEnabled ? 'bg-black text-white hover:bg-gray-800' : 'bg-red-500 text-white hover:bg-red-600'}`}
                     >
                         {videoEnabled ? <Video size={20} /> : <VideoOff size={20} />}
@@ -763,19 +804,21 @@ export default function WebinarUI() {
                     {/* Microphone/Record Button */}
                     <button
                         onClick={isRecording ? stopRecording : startRecording}
-                        disabled={!hasMedia || !audioEnabled || isProcessing || !isReadyForInput}
-                        className={`p-4 rounded-full transition-all shadow-lg ring-4 
+                        disabled={!hasMedia || isProcessing || !isReadyForInput}
+                        aria-label={isRecording ? "Stop recording" : "Record your answer"}
+                        className={`p-4 rounded-full transition-all shadow-lg ring-4 disabled:opacity-40
                             ${!isRecording
                                 ? 'bg-red-600 text-white ring-red-300  hover:bg-red-700'
                                 : 'bg-black text-white ring-black/10 animate-pulse hover:bg-gray-800'
                             }`}
                     >
-                        {isRecording ? <Mic size={24} /> : <MicOff size={24} />}
+                        {isRecording ? <Square size={24} fill="currentColor" /> : <Mic size={24} />}
                     </button>
 
                     {/* End Call Button */}
                     <button
-                        onClick={endCall}
+                        onClick={requestLeave}
+                        aria-label="Leave the interview"
                         className="p-3 bg-red-600 text-white rounded-full hover:bg-red-700 transition-colors"
                     >
                         <PhoneOff size={20} />
@@ -785,8 +828,8 @@ export default function WebinarUI() {
                     {isStartable && (
                         <button
                             onClick={startInterview}
-                            className="md:absolute md:right-4 px-4 md:px-6 py-2 bg-green-600 text-white font-medium rounded-full hover:bg-green-700 transition-colors"
-                            disabled={!hasMedia || isProcessing}
+                            className="md:absolute md:right-4 px-4 md:px-6 py-2 bg-[#252525] text-white font-medium rounded-full hover:bg-black transition-colors disabled:opacity-40"
+                            disabled={(!hasMedia && !textOnly) || isProcessing}
                         >
                             Start AI Interview
                         </button>
@@ -808,7 +851,7 @@ export default function WebinarUI() {
                     {feedback && (
                         <button
                             onClick={() => setShowFeedbackModal(true)}
-                            className="md:absolute md:right-4 px-4 md:px-6 py-2 bg-indigo-600 text-white font-medium rounded-full hover:bg-indigo-700 transition-colors flex items-center gap-2"
+                            className="md:absolute md:right-4 px-4 md:px-6 py-2 bg-[#252525] text-white font-medium rounded-full hover:bg-black transition-colors flex items-center gap-2"
                         >
                             View Feedback
                             <BookOpenCheck size={20} />
@@ -828,15 +871,15 @@ export default function WebinarUI() {
                     {/* Status/Instructions Block */}
                     <div className="flex flex-col px-4 py-2 mx-4 mt-4 rounded-xl text-[.8rem] text-center overflow-hidden bg-[#e2e2e5] text-neutral-700">
                         <span className="font-semibold">Current State:</span> {interviewState.replace('_', ' ').toUpperCase()}
-                        <span className="mt-1 text-[.75rem]">
-                            {isRecording ? "🎤 Recording voice. Click MicOff to stop." : isTranscribing ? "⏳ Transcribing audio..." : "Text messages are analyzed in real time."}
+                        <span role="status" className="mt-1 text-[.75rem]">
+                            {isRecording ? "Recording. Click the square button to stop." : isTranscribing ? "Writing down what you said..." : isLive ? "Record your answer or type it." : interviewState === "completed" ? "The interview has ended." : "Start when you are ready."}
                         </span>
                     </div>
 
                     {/* Message Display Area */}
                     <div className="flex-1 min-h-0 overflow-y-auto">
                         {/* min-h-full keeps a short chat at the bottom and lets a long one scroll */}
-                        <div className="min-h-full space-y-3 p-6 pr-3 flex flex-col justify-end">
+                        <div role="log" className="min-h-full space-y-3 p-6 pr-3 flex flex-col justify-end">
                         {messages.length === 0 && (
                             <div className="text-neutral-400 text-sm text-center italic">
                                 Click 'Start AI Interview' to begin.
@@ -855,14 +898,14 @@ export default function WebinarUI() {
                                         ? "InterviewMate"
                                         : `${m.sender === "user" ? "You" : "Interviewer"} (${m.type.toUpperCase()})`}
                                 </span>
-                                {m.text}
+                                <span className="whitespace-pre-wrap">{m.text}</span>
                             </div>
                         ))}
                         {isProcessing && interviewState !== "completed" && (
                             <div className="self-start mr-auto">
                                 <div className="bg-white text-black p-3 rounded-xl text-sm border border-neutral-200">
                                     <Loader2 className="animate-spin inline mr-2 h-4 w-4" />
-                                    Interviewer is thinking...
+                                    {isTranscribing ? "Transcribing your answer..." : "Interviewer is thinking..."}
                                 </div>
                             </div>
                         )}
@@ -873,19 +916,27 @@ export default function WebinarUI() {
                     {/* Input Area */}
                     <form onSubmit={(e) => { e.preventDefault(); handleSubmitInput(); }} className="p-4 pt-2">
                         <div className="flex gap-3 items-center">
-                            <input
-                                type="text"
+                            {/* Grows with the text, so a transcribed answer can be read before it is sent. */}
+                            <textarea
+                                rows={1}
+                                aria-label="Your answer"
                                 value={input}
                                 onChange={(e) => setInput(e.target.value)}
-                                className="flex-1 p-3 border border-neutral-300 rounded-full focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-shadow"
+                                onKeyDown={(e) => {
+                                    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                                    e.preventDefault();
+                                    handleSubmitInput();
+                                }}
+                                className="flex-1 min-w-0 max-h-40 field-sizing-content resize-none p-3 border border-neutral-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-gray-400 transition-shadow"
                                 placeholder={isReadyForInput ? "Type or record your answer" : interviewState === "completed" ? "The interview has ended" : "Click 'Start AI Interview' to begin"}
                                 disabled={!isReadyForInput || isProcessing || isRecording}
                             />
                             <button
                                 type="submit"
-                                className={`p-3 rounded-full w-10 h-10 transition-colors flex items-center justify-center 
-                                    ${(input.trim() && isReadyForInput && !isProcessing && !isRecording) ? 'bg-gray-600 hover:bg-gray-700 text-white' : 'bg-neutral-300 text-neutral-500 cursor-not-allowed'}`}
-                                disabled={!input.trim() || !isReadyForInput || isProcessing || isRecording}
+                                aria-label="Send"
+                                className={`p-3 rounded-full w-10 h-10 shrink-0 transition-colors flex items-center justify-center 
+                                    ${canSend ? 'bg-[#252525] hover:bg-black text-white' : 'bg-neutral-300 text-neutral-500 cursor-not-allowed'}`}
+                                disabled={!canSend}
                             >
                                 {isProcessing ? <Loader2 size={20} className="animate-spin" /> : <Send size={20} />}
                             </button>
@@ -893,6 +944,23 @@ export default function WebinarUI() {
                     </form>
                 </div>
             </div>
+
+            <Dialog open={confirmLeave} onOpenChange={setConfirmLeave}>
+                <DialogContent className="bg-white sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Leave the interview?</DialogTitle>
+                        <DialogDescription className="text-gray-600">
+                            {isLive
+                                ? "It is not finished, so there will be no feedback and it will not appear in Reviews."
+                                : "Your feedback is not ready yet, so the interview will not appear in Reviews."}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <button onClick={() => setConfirmLeave(false)} className="rounded-xl border border-gray-300 px-4 py-2 text-sm hover:bg-gray-100">Stay</button>
+                        <button onClick={endCall} className="rounded-xl bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700">Leave</button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             {/* Feedback Modal */}
             {showFeedbackModal && feedback && (

@@ -143,26 +143,33 @@ export default function Sidebar({ activeMenu, setActiveMenu }: SidebarProps) {
 
                 <ul className="space-y-1 mt-4">
                     {menu.map((item) => (
-                        <li
-                            key={item.label}
+                        <li key={item.label}>
+                        <button
+                            type="button"
                             onClick={() => choose(item.label)}
                             title={wide ? undefined : item.label}
-                            className={`flex items-center gap-3 text-sm px-2 py-2 rounded-xl cursor-pointer transition-all ${activeMenu === item.label
+                            aria-label={item.label}
+                            aria-current={activeMenu === item.label ? "page" : undefined}
+                            className={`flex w-full items-center gap-3 text-sm px-2 py-2 rounded-xl cursor-pointer transition-all ${activeMenu === item.label
                                 ? "bg-[#EAEAEA] text-black"
                                 : "text-gray-700 hover:bg-[#EAEAEA] hover:text-black"
                                 }`}
                         >
                             <item.icon className="h-5 w-5 shrink-0 text-gray-500" />
                             {wide && <span>{item.label}</span>}
+                        </button>
                         </li>
                     ))}
                 </ul>
             </div>
 
             <div className="relative border-t border-gray-300 pt-2 pb-2">
-                <div
+                <button
+                    type="button"
                     onClick={() => setShowLogout((prev) => !prev)}
-                    className={`flex items-center gap-3 cursor-pointer rounded-xl hover:bg-gray-100 transition ${wide ? "px-3 py-2" : "p-2 px-1 justify-center"
+                    aria-label="Account menu"
+                    aria-expanded={showLogout}
+                    className={`flex w-full items-center text-left gap-3 cursor-pointer rounded-xl hover:bg-gray-100 transition ${wide ? "px-3 py-2" : "p-2 px-1 justify-center"
                         }`}
                 >
                     <span
@@ -181,7 +188,7 @@ export default function Sidebar({ activeMenu, setActiveMenu }: SidebarProps) {
                             </p>
                         </div>
                     )}
-                </div>
+                </button>
 
                 {showLogout && (
                     <div

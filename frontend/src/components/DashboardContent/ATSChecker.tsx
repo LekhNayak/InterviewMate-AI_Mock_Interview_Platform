@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useId } from "react";
 import { useMyJds, useResumes } from "@/lib/queries";
 import { toast } from "sonner";
 import { Briefcase, ChevronDown, FileText, Loader2, ScanSearch } from "lucide-react";
 import AtsReportView from "@/components/ats/AtsReportView";
-import ReportBoundary from "@/components/ats/ReportBoundary";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import type { AtsRecord, ScoringStyle } from "@/components/ats/types";
 
 const API = import.meta.env.VITE_API_BASE_URL;
@@ -29,11 +29,13 @@ function SelectField({ label, value, onChange, children, hint }: {
     label: string; value: string; onChange: (v: string) => void;
     children: React.ReactNode; hint?: string;
 }) {
+    const id = useId();
     return (
         <div>
-            <label className="text-[11px] font-semibold text-gray-400 mb-1.5 block tracking-wider uppercase">{label}</label>
+            <label htmlFor={id} className="text-[11px] font-semibold text-gray-400 mb-1.5 block tracking-wider uppercase">{label}</label>
             <div className="relative">
                 <select
+                    id={id}
                     value={value}
                     onChange={e => onChange(e.target.value)}
                     className="w-full appearance-none bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 pr-9 focus:outline-none focus:border-gray-400 transition"
@@ -163,8 +165,9 @@ export default function ATSChecker() {
 
                 {mode === "quick" ? (
                     <div>
-                        <label className="text-[11px] font-semibold text-gray-400 mb-1.5 block tracking-wider uppercase">Job Role</label>
+                        <label htmlFor="ats-role" className="text-[11px] font-semibold text-gray-400 mb-1.5 block tracking-wider uppercase">Job Role</label>
                         <input
+                            id="ats-role"
                             type="text"
                             placeholder="e.g. Software Engineer, Staff Nurse, Sales Executive"
                             value={jobRole}
@@ -215,9 +218,17 @@ export default function ATSChecker() {
 
                 {result && report && (
                     // key: a new result resets the boundary after an earlier one failed.
-                    <ReportBoundary key={result.record._id}>
+                    <ErrorBoundary
+                        key={result.record._id}
+                        fallback={
+                            <div className="flex h-full flex-col items-center justify-center text-center text-gray-500">
+                                <p className="text-sm font-medium">This result could not be shown.</p>
+                                <p className="mt-1 text-xs">Run the analysis again. If it keeps happening, restart the ATS service.</p>
+                            </div>
+                        }
+                    >
                         <AtsReportView report={report} cached={result.cached} />
-                    </ReportBoundary>
+                    </ErrorBoundary>
                 )}
 
                 {result && !report && (

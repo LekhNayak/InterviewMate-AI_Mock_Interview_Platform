@@ -1,6 +1,6 @@
 import HeroSection from "@/components/HeroSection";
 import CareerTimeline from "@/components/CareerTimeline";
-import bgImage from "@/assets/bg.png";
+import bgImage from "@/assets/bg.webp";
 import { ArrowUpRight, Github, Globe, Linkedin, Mail, Phone } from "lucide-react";
 
 const CONTACT = {

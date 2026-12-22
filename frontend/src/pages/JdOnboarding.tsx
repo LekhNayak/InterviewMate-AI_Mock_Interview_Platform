@@ -1,10 +1,9 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Trash2, MapPin, Briefcase, X, Loader2 } from "lucide-react";
+import { ArrowLeft, Trash2, MapPin, Briefcase } from "lucide-react";
 import { toast } from "sonner";
 import Sidebar from "@/components/Sidebar";
 import TopNav from "@/components/DashboardContent/TopNav";
-import { jdToText } from "@/lib/jd";
 import { invalidate, queryKeys, useMyJds } from "@/lib/queries";
 import { queryClient } from "@/lib/queryClient";
 
@@ -28,13 +27,7 @@ export default function JdOnboarding() {
     const jds = data ?? [];
     const [deletingId, setDeletingId] = useState<string | null>(null);
 
-    // Simulation modal state
-    const [modalJd, setModalJd] = useState<JD | null>(null);
-    const [interviewType, setInterviewType] = useState("technical_role");
-    const [level, setLevel] = useState("medium");
-    const [duration, setDuration] = useState("30min");
-    const [resumeFile, setResumeFile] = useState<File | null>(null);
-    const [starting, setStarting] = useState(false);
+    const [confirmId, setConfirmId] = useState<string | null>(null);
 
     useEffect(() => {
         if (isError) toast.error("Failed to load your JDs");
@@ -54,56 +47,6 @@ export default function JdOnboarding() {
             toast.error("Network error deleting JD");
         } finally {
             setDeletingId(null);
-        }
-    };
-
-    const openModal = (jd: JD) => {
-        setModalJd(jd);
-        setInterviewType("technical_role");
-        setLevel("medium");
-        setDuration("30min");
-        setResumeFile(null);
-    };
-
-    const startSimulation = async () => {
-        if (!modalJd) return;
-        if (!resumeFile) return toast.error("Please upload your resume.");
-
-        setStarting(true);
-        try {
-            const formData = new FormData();
-            formData.append("file", resumeFile);
-            formData.append("title", resumeFile.name.replace(/\.pdf$/i, "").replace(/_/g, " "));
-
-            const res = await fetch(`${API}/parser/parse`, {
-                method: "POST",
-                body: formData,
-                credentials: "include",
-            });
-            const data = await res.json();
-            if (!data.success) return toast.error("Failed to parse resume: " + (data.error || "Unknown error"));
-            invalidate(queryKeys.resumes);
-
-            const jdText = jdToText(modalJd);
-
-            navigate("/interview", {
-                state: {
-                    company: modalJd.company,
-                    role: modalJd.title,
-                    jobDescription: jdText,
-                    level,
-                    duration,
-                    interviewType,
-                    // Plain text: the interviewer reads it in every prompt.
-                    resume: data.resumeText,
-                    jdId: modalJd._id,
-                    resumeId: data.resume?._id,
-                },
-            });
-        } catch {
-            toast.error("Failed to start simulation.");
-        } finally {
-            setStarting(false);
         }
     };
 
@@ -142,13 +85,26 @@ export default function JdOnboarding() {
                                             <h2 className="font-semibold text-gray-800 text-sm leading-tight">{jd.title || "Untitled"}</h2>
                                             <p className="text-xs text-gray-500 mt-0.5">{jd.company || "Unknown Company"}</p>
                                         </div>
-                                        <button
-                                            onClick={() => handleDelete(jd._id)}
-                                            disabled={deletingId === jd._id}
-                                            className="text-gray-300 hover:text-red-500 transition shrink-0"
-                                        >
-                                            <Trash2 className="h-4 w-4" />
-                                        </button>
+                                        {confirmId === jd._id ? (
+                                            <div className="flex shrink-0 gap-1">
+                                                <button autoFocus onClick={() => setConfirmId(null)} className="rounded-lg border border-gray-300 px-2 py-1 text-xs hover:bg-gray-100">Keep</button>
+                                                <button
+                                                    onClick={() => handleDelete(jd._id)}
+                                                    disabled={deletingId === jd._id}
+                                                    className="rounded-lg bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-700 disabled:opacity-50"
+                                                >
+                                                    Delete
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <button
+                                                onClick={() => setConfirmId(jd._id)}
+                                                aria-label={`Delete ${jd.title || "this job description"}`}
+                                                className="text-gray-400 hover:text-red-500 transition shrink-0"
+                                            >
+                                                <Trash2 className="h-4 w-4" />
+                                            </button>
+                                        )}
                                     </div>
 
                                     <div className="flex flex-wrap gap-2 text-xs text-gray-500">
@@ -172,7 +128,7 @@ export default function JdOnboarding() {
                                     <div className="flex items-center justify-between mt-1">
                                         <span className="text-[11px] text-gray-300">{new Date(jd.createdAt).toLocaleDateString()}</span>
                                         <button
-                                            onClick={() => openModal(jd)}
+                                            onClick={() => navigate(`/dashboard?tab=Simulations&job=${jd._id}`)}
                                             className="text-xs bg-black text-white px-3 py-1.5 rounded-xl hover:bg-gray-800 transition"
                                         >
                                             Simulate
@@ -185,94 +141,6 @@ export default function JdOnboarding() {
                 </div>
             </main>
 
-            {/* Simulation Settings Modal */}
-            {modalJd && (
-                <div className="fixed inset-0 bg-black/10 backdrop-blur-[2px] flex justify-center items-center z-50 p-4">
-                    <div className="bg-white relative w-full max-w-[420px] max-h-[90dvh] overflow-y-auto p-5 sm:p-6 rounded-3xl shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
-                        <h2 className="text-2xl font-semibold mb-2 tracking-tight">Simulation Settings</h2>
-                        <p className="text-sm text-gray-500 mb-4">Interview for: {modalJd.company}</p>
-
-                        <button
-                            className="rounded-xl border-0 m-2 px-3 py-2 absolute top-0 right-0 hover:bg-gray-100 transition"
-                            onClick={() => setModalJd(null)}
-                        >
-                            <X className="h-4 w-4" />
-                        </button>
-
-                        <div className="mb-4">
-                            <label className="text-sm font-medium text-gray-700 mx-2 mb-1 block">1. Interview Type</label>
-                            <select
-                                value={interviewType}
-                                onChange={e => setInterviewType(e.target.value)}
-                                className="w-full p-3 rounded-xl bg-gray-100 border border-gray-200 text-sm focus:ring-2 focus:ring-black focus:outline-none"
-                            >
-                                <option value="hr">HR Interview</option>
-                                <option value="technical_projects">Technical Interview (Projects Based)</option>
-                                <option value="technical_role">Technical Interview (Role Based)</option>
-                                <option value="dsa">DSA Interview</option>
-                                <option value="hybrid">Hybrid (DSA + Technical)</option>
-                            </select>
-                        </div>
-
-                        <div className="mb-4">
-                            <label className="text-sm font-medium text-gray-700 mx-2 mb-1 block">2. Difficulty Level</label>
-                            <select
-                                value={level}
-                                onChange={e => setLevel(e.target.value)}
-                                className="w-full p-3 rounded-xl bg-gray-100 border border-gray-200 text-sm focus:ring-2 focus:ring-black focus:outline-none"
-                            >
-                                <option value="easy">Beginner</option>
-                                <option value="medium">Intermediate</option>
-                                <option value="hard">Expert</option>
-                            </select>
-                        </div>
-
-                        <div className="mb-4">
-                            <label className="text-sm font-medium text-gray-700 mx-2 mb-1 block">3. Duration</label>
-                            <select
-                                value={duration}
-                                onChange={e => setDuration(e.target.value)}
-                                className="w-full p-3 rounded-xl bg-gray-100 border border-gray-200 text-sm focus:ring-2 focus:ring-black focus:outline-none"
-                            >
-                                <option value="5min">5 Minutes</option>
-                                <option value="10min">10 Minutes</option>
-                                <option value="15min">15 Minutes</option>
-                                <option value="30min">30 Minutes</option>
-                                <option value="45min">45 Minutes</option>
-                            </select>
-                        </div>
-
-                        <div className="mb-6">
-                            <label className="text-sm font-medium text-gray-700 mx-2 mb-1 block">4. Upload Your Resume (PDF)</label>
-                            <div className="flex items-center gap-3 p-3 bg-gray-100 border border-gray-200 rounded-xl">
-                                <input
-                                    type="file"
-                                    accept="application/pdf"
-                                    onChange={e => setResumeFile(e.target.files?.[0] || null)}
-                                    className="flex-1 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-white file:text-black hover:file:bg-gray-200"
-                                />
-                                {resumeFile && <span className="text-xs text-green-600 truncate max-w-[100px]">{resumeFile.name}</span>}
-                            </div>
-                        </div>
-
-                        <div className="flex justify-end gap-3 mt-4">
-                            <button
-                                onClick={() => setModalJd(null)}
-                                className="rounded-xl flex-1 py-2.5 border border-gray-300 text-sm hover:bg-gray-100 transition"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                onClick={startSimulation}
-                                disabled={!resumeFile || starting}
-                                className="flex-1 py-2.5 rounded-xl bg-black text-white text-sm font-medium hover:bg-gray-800 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                            >
-                                {starting ? <><Loader2 className="h-4 w-4 animate-spin" /> Starting…</> : "Start Simulation"}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
         </div>
     );
 }

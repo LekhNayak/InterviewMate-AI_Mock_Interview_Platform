@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { ArrowRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import laptopImage from "@/assets/image1.png";
+import laptopImage from "@/assets/image1.webp";
 import Header from "@/components/Header";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 

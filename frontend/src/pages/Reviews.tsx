@@ -129,8 +129,10 @@ export default function Reviews() {
                                 return (
                                     <div key={iv._id} className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
                                         {/* Row header */}
-                                        <div
-                                            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 sm:px-5 py-4 cursor-pointer hover:bg-gray-50/60 transition"
+                                        <button
+                                            type="button"
+                                            aria-expanded={isOpen}
+                                            className="flex w-full flex-wrap text-left items-center justify-between gap-x-4 gap-y-2 px-4 sm:px-5 py-4 cursor-pointer hover:bg-gray-50/60 transition"
                                             onClick={() => toggle(iv._id)}
                                         >
                                             <div className="flex min-w-0 items-center gap-3">
@@ -170,7 +172,7 @@ export default function Reviews() {
                                                 </span>
                                                 {isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                                             </div>
-                                        </div>
+                                        </button>
 
                                         {/* Expanded content */}
                                         {isOpen && (

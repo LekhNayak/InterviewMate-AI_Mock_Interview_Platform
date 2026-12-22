@@ -45,7 +45,8 @@ async function getJson<T = Record<string, unknown>>(path: string): Promise<T> {
 const fetchProfile = async (): Promise<User | null> => {
     const res = await fetch(`${API}/user/profile`, { credentials: "include" });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.user) return null; // not signed in
+    if (res.status === 401) return null; // not signed in
+    if (!res.ok || !data.user) throw new Error(data.message || `Request failed (${res.status})`);
     localStorage.setItem("user", JSON.stringify(data.user));
     return data.user;
 };

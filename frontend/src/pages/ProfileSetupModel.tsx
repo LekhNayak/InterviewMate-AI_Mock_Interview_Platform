@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
     Dialog,
     DialogContent,
+    DialogDescription,
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
@@ -15,14 +16,24 @@ import type { ResumeSection } from "@/types";
 
 interface Props {
     open: boolean;
-    onClose: () => void;
-    signupData: { name: string; email: string; password: string };
-    onComplete: () => void;
+    /** Called when the profile is saved, and when the user skips this step. */
+    onDone: () => void;
 }
 
 const API = import.meta.env.VITE_API_BASE_URL;
 
-const ProfileSetupModal = ({ open, onClose, onComplete }: Props) => {
+const updateProfile = async (fields: object) => {
+    const res = await fetch(`${API}/user/update`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(fields),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || "The profile could not be saved");
+};
+
+const ProfileSetupModal = ({ open, onDone }: Props) => {
     const [linkedinUrl, setLinkedinUrl] = useState("");
     const [githubUrl, setGithubUrl] = useState("");
     const [interests, setInterests] = useState("");
@@ -31,54 +42,45 @@ const ProfileSetupModal = ({ open, onClose, onComplete }: Props) => {
 
     const [age, setAge] = useState("");
     const [gender, setGender] = useState("");
-    const handleSave = async () => {
-        try {
-            setLoading(true);
 
-            if (!file) {
-                toast.error("Please upload a resume (PDF)");
-                return;
+    const handleSave = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setLoading(true);
+        try {
+            // First, so that a refused field (a wrong URL) does not leave a resume behind on every try.
+            await updateProfile({
+                linkedinUrl,
+                githubUrl,
+                interests: interests.split(",").map(i => i.trim()).filter(Boolean),
+                age,
+                gender,
+            });
+
+            if (file) {
+                const formData = new FormData();
+                formData.append("file", file);
+                formData.append("title", "Imported Resume");
+
+                const parseRes = await fetch(`${API}/parser/parse`, {
+                    method: "POST",
+                    credentials: "include",
+                    body: formData,
+                });
+
+                const parsed = await parseRes.json();
+                if (!parseRes.ok) throw new Error(parsed.error || "The resume could not be read");
+
+                const sections: ResumeSection[] = parsed?.resume?.sections || [];
+                await updateProfile({
+                    skills: sections.flatMap((s) => (s.kind === "skills" ? s.groups.flatMap((g) => g.items) : [])),
+                });
             }
 
-            const formData = new FormData();
-            formData.append("file", file);
-            formData.append("title", "Imported Resume");
-
-            const parseRes = await fetch(`${API}/parser/parse`, {
-                method: "POST",
-                credentials: "include",
-                body: formData,
-            });
-
-            const parsed = await parseRes.json();
-            if (!parseRes.ok) throw new Error(parsed.error || "The resume could not be read");
-
-            const sections: ResumeSection[] = parsed?.resume?.sections || [];
-            const skillList = sections.flatMap((s) => (s.kind === "skills" ? s.groups.flatMap((g) => g.items) : []));
-
-            const updateRes = await fetch(`${API}/user/update`, {
-                method: "PUT",
-                credentials: "include",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    linkedinUrl,
-                    githubUrl,
-                    interests: interests.split(",").map(i => i.trim()).filter(Boolean),
-                    age,
-                    gender,
-                    skills: skillList
-                })
-            });
-
-            const updated = await updateRes.json();
-            if (!updateRes.ok) throw new Error(updated.message || "The profile could not be saved");
             invalidate(queryKeys.profile, queryKeys.resumes);
-
             toast.success("Profile completed successfully");
-            onClose();
-            onComplete();
+            onDone();
         } catch (err) {
-            console.error("❌ Frontend Error:", err);
+            console.error("Profile setup failed:", err);
             toast.error(errorMessage(err, "Something went wrong"));
         } finally {
             setLoading(false);
@@ -87,22 +89,26 @@ const ProfileSetupModal = ({ open, onClose, onComplete }: Props) => {
 
 
     return (
-        <Dialog open={open} onOpenChange={onClose}>
-            <DialogContent className="bg-white">
+        <Dialog open={open} onOpenChange={(next) => !next && !loading && onDone()}>
+            <DialogContent className="bg-white max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>Complete Your Profile</DialogTitle>
+                    <DialogDescription className="text-gray-500">
+                        Everything here is optional. Your skills are read from the resume and used to match jobs.
+                    </DialogDescription>
                 </DialogHeader>
-                <div className="space-y-4">
+                <form onSubmit={handleSave} className="space-y-4">
 
                     <div className="flex flex-col sm:flex-row gap-4">
-                        <div className="flex-1">
-                            <Label>Age</Label>
-                            <Input type="number" value={age} onChange={(e) => setAge(e.target.value)} />
+                        <div className="flex-1 space-y-1">
+                            <Label htmlFor="setup-age">Age</Label>
+                            <Input id="setup-age" type="number" min={10} max={100} value={age} onChange={(e) => setAge(e.target.value)} />
                         </div>
 
-                        <div className="flex-1">
-                            <Label>Gender</Label>
+                        <div className="flex-1 space-y-1">
+                            <Label htmlFor="setup-gender">Gender</Label>
                             <select
+                                id="setup-gender"
                                 value={gender}
                                 onChange={(e) => setGender(e.target.value)}
                                 className="border border-gray-300 rounded-md px-3 py-2 w-full"
@@ -114,26 +120,31 @@ const ProfileSetupModal = ({ open, onClose, onComplete }: Props) => {
                             </select>
                         </div>
                     </div>
-                    <div>
-                        <Label>LinkedIn URL</Label>
-                        <Input value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} />
+                    <div className="space-y-1">
+                        <Label htmlFor="setup-linkedin">LinkedIn URL</Label>
+                        <Input id="setup-linkedin" type="url" placeholder="https://www.linkedin.com/in/you" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} />
                     </div>
-                    <div>
-                        <Label>GitHub URL</Label>
-                        <Input value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} />
+                    <div className="space-y-1">
+                        <Label htmlFor="setup-github">GitHub URL</Label>
+                        <Input id="setup-github" type="url" placeholder="https://github.com/you" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} />
                     </div>
-                    <div>
-                        <Label>Interests (comma separated)</Label>
-                        <Input value={interests} onChange={(e) => setInterests(e.target.value)} />
+                    <div className="space-y-1">
+                        <Label htmlFor="setup-interests">Interests (comma separated)</Label>
+                        <Input id="setup-interests" value={interests} onChange={(e) => setInterests(e.target.value)} />
                     </div>
-                    <div>
-                        <Label>Upload Resume (PDF)</Label>
-                        <Input type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+                    <div className="space-y-1">
+                        <Label htmlFor="setup-resume">Resume (PDF)</Label>
+                        <Input id="setup-resume" type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] || null)} />
                     </div>
-                    <Button className="w-full bg-black text-white" onClick={handleSave} disabled={loading}>
-                        {loading ? "Saving..." : "Save & Continue"}
-                    </Button>
-                </div>
+                    <div className="flex gap-3">
+                        <Button type="button" className="flex-1 border border-gray-300 bg-white text-gray-700 hover:bg-gray-100" onClick={onDone} disabled={loading}>
+                            Skip for now
+                        </Button>
+                        <Button type="submit" className="flex-1 bg-[#252525] text-white hover:bg-black" disabled={loading}>
+                            {loading ? "Saving..." : "Save & Continue"}
+                        </Button>
+                    </div>
+                </form>
             </DialogContent>
         </Dialog>
     );

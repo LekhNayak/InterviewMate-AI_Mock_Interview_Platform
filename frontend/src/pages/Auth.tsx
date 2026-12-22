@@ -24,21 +24,107 @@ import { clearCache } from "@/lib/queries";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
+const post = async (path: string, body: object = {}) => {
+    const response = await fetch(`${BASE_URL}/user${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || "Something went wrong");
+};
+
+const Field = ({ id, label, ...input }: { id: string; label: string } & React.ComponentProps<"input">) => (
+    <div className="space-y-2">
+        <Label htmlFor={id}>{label}</Label>
+        <Input id={id} required {...input} />
+    </div>
+);
+
+const submitButton = "w-full bg-[#252525] text-white hover:bg-black";
+const textButton = "text-sm text-gray-600 underline underline-offset-2 hover:text-gray-900 disabled:opacity-50";
+
+/**
+ * Two steps that share a form: ask for an emailed code, then send it back with the
+ * other fields. Used to create an account and to reset a forgotten password.
+ */
+const CodeForm = ({ kind, onDone }: { kind: "signup" | "reset"; onDone: () => void }) => {
+    const isSignup = kind === "signup";
+    const requestPath = isSignup ? "/signup/request-otp" : "/password-reset/request";
+    const [name, setName] = useState("");
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
+    const [otp, setOtp] = useState("");
+    const [codeSent, setCodeSent] = useState(false);
+    const [loading, setLoading] = useState(false);
+
+    const run = async (action: () => Promise<void>) => {
+        setLoading(true);
+        try {
+            await action();
+        } catch (err) {
+            toast.error(errorMessage(err, "Something went wrong"));
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const requestCode = () => run(async () => {
+        await post(requestPath, { email });
+        setCodeSent(true);
+        toast.success(isSignup ? "A code was sent to your email" : "If this email has an account, a code was sent to it");
+    });
+
+    const complete = () => run(async () => {
+        await post(isSignup ? "/signup/complete" : "/password-reset/complete", { name, email, password, otp });
+        clearCache();
+        onDone();
+    });
+
+    return (
+        <form
+            onSubmit={(e) => { e.preventDefault(); (codeSent ? complete : requestCode)(); }}
+            className="space-y-4 flex flex-col justify-between"
+        >
+            {isSignup && (
+                <Field id="signup-name" label="Full Name" type="text" autoComplete="name" placeholder="John Doe" minLength={2} value={name} onChange={(e) => setName(e.target.value)} />
+            )}
+            <Field
+                id={`${kind}-email`} label="Email" type="email" autoComplete="email" placeholder="you@example.com" value={email}
+                // The code belongs to the address it was sent to.
+                onChange={(e) => { setEmail(e.target.value); setCodeSent(false); setOtp(""); }}
+            />
+            <Field
+                id={`${kind}-password`} label={isSignup ? "Password" : "New password"} type="password" autoComplete="new-password"
+                placeholder="At least 6 characters" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)}
+            />
+            {codeSent && (
+                <div className="space-y-2">
+                    <Field id={`${kind}-otp`} label="Code from the email" type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus value={otp} onChange={(e) => setOtp(e.target.value.trim())} />
+                    <p className="text-xs text-gray-500">
+                        It expires in 5 minutes.{" "}
+                        <button type="button" className="underline underline-offset-2 hover:text-gray-900" onClick={requestCode} disabled={loading}>
+                            Send a new code
+                        </button>
+                    </p>
+                </div>
+            )}
+            <Button type="submit" className={submitButton} disabled={loading}>
+                {loading ? "Please wait..." : !codeSent ? "Email me a code" : isSignup ? "Create account" : "Change password"}
+            </Button>
+        </form>
+    );
+};
+
 const Auth = () => {
     const navigate = useNavigate();
 
     const [loading, setLoading] = useState(false);
-    const [signInEmail, setSignInEmail] = useState("");
-    const [signInPassword, setSignInPassword] = useState("");
-
-    const [signUpName, setSignUpName] = useState("");
-    const [signUpEmail, setSignUpEmail] = useState("");
-    const [signUpPassword, setSignUpPassword] = useState("");
-    const [otp, setOtp] = useState("");
-    const [otpSent, setOtpSent] = useState(false);
-
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
+    const [resetting, setResetting] = useState(false);
     const [profileModalOpen, setProfileModalOpen] = useState(false);
-    const [signupData, setSignupData] = useState({ name: "", email: "", password: "" });
     const [demoEnabled, setDemoEnabled] = useState(false);
 
     // The demo box is shown only when the server has a demo account.
@@ -49,100 +135,12 @@ const Auth = () => {
             .catch(() => setDemoEnabled(false));
     }, []);
 
-    const handleDemo = async () => {
-        if (loading) return;
+    const signIn = async (path: string, body?: object) => {
         setLoading(true);
         try {
-            const response = await fetch(`${BASE_URL}/user/demo-login`, { method: "POST", credentials: "include" });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.message || "Demo sign in failed");
+            await post(path, body);
             clearCache();
             navigate("/dashboard");
-        } catch (err) {
-            toast.error(errorMessage(err, "Something went wrong"));
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    // 🟢 LOGIN HANDLER
-    const handleSignIn = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setLoading(true);
-
-        try {
-            const response = await fetch(`${BASE_URL}/user/login`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                credentials: "include",
-                body: JSON.stringify({
-                    email: signInEmail,
-                    password: signInPassword,
-                }),
-            });
-
-            const data = await response.json();
-
-            if (!response.ok) throw new Error(data.message || "Login failed");
-
-            toast.success("Login successful 🎉");
-            clearCache();
-            navigate("/dashboard");
-        } catch (err) {
-            toast.error(errorMessage(err, "Something went wrong"));
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    // 🟡 SIGNUP HANDLER
-    const handleSignUp = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setLoading(true);
-
-        try {
-            if (!otpSent) {
-                // Step 1: Request OTP
-                const response = await fetch(`${BASE_URL}/user/signup/request-otp`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        name: signUpName,
-                        email: signUpEmail,
-                        password: signUpPassword,
-                    }),
-                });
-
-                const data = await response.json();
-
-                if (!response.ok) throw new Error(data.message || "Failed to send OTP");
-
-                toast.success("OTP sent to your email 📩");
-                setOtpSent(true);
-            } else {
-                // Step 2: Complete signup
-                const response = await fetch(`${BASE_URL}/user/signup/complete`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    credentials: "include",
-                    body: JSON.stringify({
-                        name: signUpName,
-                        email: signUpEmail,
-                        password: signUpPassword,
-                        otp,
-                    }),
-
-                });
-
-                const data = await response.json();
-                if (!response.ok) throw new Error(data.message || "OTP verification failed");
-
-                toast.success("OTP verified ✅");
-                setSignupData({ name: signUpName, email: signUpEmail, password: signUpPassword });
-                setProfileModalOpen(true);
-            }
         } catch (err) {
             toast.error(errorMessage(err, "Something went wrong"));
         } finally {
@@ -152,7 +150,7 @@ const Auth = () => {
 
     return (
         <div className="min-h-dvh flex items-center justify-center bg-radial-gray relative overflow-hidden px-4 py-8">
-            <div className="absolute inset-0 flex items-center justify-center z-0">
+            <div className="absolute inset-0 flex items-center justify-center z-0" aria-hidden>
                 <div className="loader-ring scale-90 sm:scale-100">
                     {[...Array(6)].map((_, i) => (
                         <div key={i} className="loader-dot"></div>
@@ -196,132 +194,59 @@ const Auth = () => {
                                 </TabsTrigger>
                             </TabsList>
 
-                            {/* 🟢 SIGN IN */}
                             <TabsContent value="signin" className="min-h-80">
-                                {demoEnabled && (
-                                    <button
-                                        type="button"
-                                        disabled={loading}
-                                        className="w-full text-left mb-3 mt-1 flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 cursor-pointer hover:bg-amber-100 transition disabled:opacity-60"
-                                        onClick={handleDemo}
-                                    >
-                                        <span>
-                                            <span className="block text-xs font-semibold text-amber-700">Demo Account</span>
-                                            <span className="block text-[11px] text-amber-600">Look around without signing up. Other visitors share it.</span>
-                                        </span>
-                                        <span className="text-[11px] text-amber-700 font-medium border border-amber-300 rounded-lg px-2 py-0.5">Open</span>
-                                    </button>
-                                )}
-                                <form onSubmit={handleSignIn} className="space-y-4 flex flex-col justify-between">
+                                {resetting ? (
                                     <div className="space-y-4">
-                                        <div className="space-y-2">
-                                            <Label>Email</Label>
-                                            <Input
-                                                type="email"
-                                                placeholder="you@example.com"
-                                                value={signInEmail}
-                                                onChange={(e) => setSignInEmail(e.target.value)}
-                                                required
-                                            />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label>Password</Label>
-                                            <Input
-                                                type="password"
-                                                placeholder="••••••••"
-                                                value={signInPassword}
-                                                onChange={(e) => setSignInPassword(e.target.value)}
-                                                required
-                                            />
-                                        </div>
+                                        <h2 className="text-sm font-semibold text-gray-800">Reset your password</h2>
+                                        <CodeForm
+                                            kind="reset"
+                                            onDone={() => {
+                                                toast.success("Password changed. You are signed in.");
+                                                navigate("/dashboard");
+                                            }}
+                                        />
+                                        <button type="button" className={textButton} onClick={() => setResetting(false)}>Back to sign in</button>
                                     </div>
-
-                                    <Button
-                                        type="submit"
-                                        className="w-full bg-[#252525] text-white"
-                                        disabled={loading}
-                                    >
-                                        {loading ? "Signing in..." : "Sign In"}
-                                    </Button>
-                                </form>
+                                ) : (
+                                    <>
+                                        {demoEnabled && (
+                                            <button
+                                                type="button"
+                                                disabled={loading}
+                                                className="w-full text-left mb-3 mt-1 flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 cursor-pointer hover:bg-amber-100 transition disabled:opacity-60"
+                                                onClick={() => signIn("/demo-login")}
+                                            >
+                                                <span>
+                                                    <span className="block text-xs font-semibold text-amber-700">Demo Account</span>
+                                                    <span className="block text-[11px] text-amber-600">Look around without signing up. Other visitors share it.</span>
+                                                </span>
+                                                <span className="text-[11px] text-amber-700 font-medium border border-amber-300 rounded-lg px-2 py-0.5">Open</span>
+                                            </button>
+                                        )}
+                                        <form
+                                            onSubmit={(e) => { e.preventDefault(); signIn("/login", { email, password }); }}
+                                            className="space-y-4 flex flex-col justify-between"
+                                        >
+                                            <Field id="signin-email" label="Email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+                                            <Field id="signin-password" label="Password" type="password" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} />
+                                            <Button type="submit" className={submitButton} disabled={loading}>
+                                                {loading ? "Signing in..." : "Sign In"}
+                                            </Button>
+                                            <button type="button" className={textButton} onClick={() => setResetting(true)}>Forgot your password?</button>
+                                        </form>
+                                    </>
+                                )}
                             </TabsContent>
 
-                            {/* 🟡 SIGN UP WITH OTP */}
                             <TabsContent value="signup" className="min-h-80">
-                                <form onSubmit={handleSignUp} className="space-y-4 flex flex-col justify-between">
-                                    <div className="space-y-4">
-                                        <div className="space-y-2">
-                                            <Label>Full Name</Label>
-                                            <Input
-                                                type="text"
-                                                placeholder="John Doe"
-                                                value={signUpName}
-                                                onChange={(e) => setSignUpName(e.target.value)}
-                                                required
-                                            />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label>Email</Label>
-                                            <Input
-                                                type="email"
-                                                placeholder="you@example.com"
-                                                value={signUpEmail}
-                                                onChange={(e) => setSignUpEmail(e.target.value)}
-                                                required
-                                            />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label>Password</Label>
-                                            <Input
-                                                type="password"
-                                                placeholder="••••••••"
-                                                value={signUpPassword}
-                                                onChange={(e) => setSignUpPassword(e.target.value)}
-                                                required
-                                                minLength={6}
-                                            />
-                                        </div>
-
-                                        {otpSent && (
-                                            <div className="space-y-2">
-                                                <Label>Enter OTP</Label>
-                                                <Input
-                                                    type="text"
-                                                    placeholder="Enter OTP"
-                                                    value={otp}
-                                                    onChange={(e) => setOtp(e.target.value)}
-                                                    required
-                                                />
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <Button
-                                        type="submit"
-                                        className="w-full bg-[#252525] text-white"
-                                        disabled={loading}
-                                    >
-                                        {loading
-                                            ? otpSent
-                                                ? "Verifying..."
-                                                : "Sending OTP..."
-                                            : otpSent
-                                                ? "Verify OTP →"
-                                                : "Send OTP"}
-                                    </Button>
-                                </form>
+                                <CodeForm kind="signup" onDone={() => setProfileModalOpen(true)} />
                             </TabsContent>
                         </Tabs>
                     </CardContent>
                 </Card>
             </div>
 
-            <ProfileSetupModal
-                open={profileModalOpen}
-                onClose={() => setProfileModalOpen(false)}
-                signupData={signupData}
-                onComplete={() => navigate("/dashboard")}
-            />
+            <ProfileSetupModal open={profileModalOpen} onDone={() => navigate("/dashboard")} />
         </div>
     );
 };
