@@ -27,6 +27,34 @@ const setSession = async (res, user) => {
     res.cookie('token', token, { ...cookieOptions, maxAge: AUTH_COOKIE_MAX_AGE });
 };
 
+// Emails a code and stores it. Returns false when one was sent less than a minute ago.
+const sendCode = async (email, purpose) => {
+    const pending = await OTP.findOne({ email });
+    if (pending && Date.now() - pending.createdAt.getTime() < OTP_RESEND_MS) return false;
+
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    await sendEmail(email, `Your InterviewMate ${purpose} code`, `Your code is: ${otp}\nIt expires in 5 minutes.`);
+    await OTP.findOneAndUpdate({ email }, { otp, attempts: 0, createdAt: new Date() }, { upsert: true });
+    return true;
+};
+
+const CODE_JUST_SENT = "A code was just sent. Wait a minute before asking for another.";
+
+// Checks a code, answering the request when it is wrong.
+const codeIsValid = async (res, email, otp) => {
+    // Count the attempt before comparing, so parallel guesses cannot slip past the limit.
+    const pending = await OTP.findOneAndUpdate({ email }, { $inc: { attempts: 1 } }, { returnDocument: 'after' });
+    if (pending && pending.attempts > MAX_OTP_ATTEMPTS) {
+        res.status(429).json({ success: false, message: "Too many wrong codes. Request a new one." });
+        return false;
+    }
+    if (!pending || pending.otp !== String(otp)) {
+        res.status(400).json({ success: false, message: "Invalid or expired OTP" });
+        return false;
+    }
+    return true;
+};
+
 const requestOtp = async (req, res) => {
     try {
         const email = cleanEmail(req.body?.email);
@@ -38,15 +66,9 @@ const requestOtp = async (req, res) => {
             return res.status(400).json({ success: false, message: "User already exists with this email" });
         }
 
-        const pending = await OTP.findOne({ email });
-        if (pending && Date.now() - pending.createdAt.getTime() < OTP_RESEND_MS) {
-            return res.status(429).json({ success: false, message: "A code was just sent. Wait a minute before asking for another." });
+        if (!(await sendCode(email, "sign-up"))) {
+            return res.status(429).json({ success: false, message: CODE_JUST_SENT });
         }
-
-        const otp = crypto.randomInt(100000, 1000000).toString();
-
-        await sendEmail(email, "Your InterviewMate sign-up code", `Your code is: ${otp}\nIt expires in 5 minutes.`);
-        await OTP.findOneAndUpdate({ email }, { otp, attempts: 0, createdAt: new Date() }, { upsert: true });
 
         res.status(200).json({ success: true, message: "OTP sent to email" });
     } catch (error) {
@@ -69,14 +91,7 @@ const signup = async (req, res) => {
             return res.status(400).json({ success: false, message: err.message });
         }
 
-        // Count the attempt before comparing, so parallel guesses cannot slip past the limit.
-        const pending = await OTP.findOneAndUpdate({ email }, { $inc: { attempts: 1 } }, { new: true });
-        if (pending && pending.attempts > MAX_OTP_ATTEMPTS) {
-            return res.status(429).json({ success: false, message: "Too many wrong codes. Request a new one." });
-        }
-        if (!pending || pending.otp !== String(otp)) {
-            return res.status(400).json({ success: false, message: "Invalid or expired OTP" });
-        }
+        if (!(await codeIsValid(res, email, otp))) return;
 
         const newUser = new User({ name, email, password });
         await newUser.save();
@@ -96,6 +111,45 @@ const signup = async (req, res) => {
             return res.status(400).json({ success: false, message: Object.values(error.errors)[0].message });
         }
         console.error("Signup Error:", error.message);
+        res.status(500).json({ success: false, message: "Internal Server Error" });
+    }
+};
+
+const requestPasswordReset = async (req, res) => {
+    try {
+        const email = cleanEmail(req.body?.email);
+        if (!email) return res.status(400).json({ success: false, message: "Email is required" });
+
+        const user = await User.findOne({ email });
+        if (user && !isDemoUser(user) && !(await sendCode(email, "password reset"))) {
+            return res.status(429).json({ success: false, message: CODE_JUST_SENT });
+        }
+        res.json({ success: true, message: "If this email has an account, a code was sent to it" });
+    } catch (error) {
+        console.error("Password Reset Request Error:", error.message);
+        res.status(500).json({ success: false, message: "Failed to send the code" });
+    }
+};
+
+const resetPassword = async (req, res) => {
+    try {
+        const { password, otp } = req.body || {};
+        const email = cleanEmail(req.body?.email);
+        if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
+            return res.status(400).json({ success: false, message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters long` });
+        }
+        if (!(await codeIsValid(res, email, otp))) return;
+
+        const user = await User.findOne({ email });
+        if (!user) return res.status(400).json({ success: false, message: "Invalid or expired OTP" });
+
+        user.password = password;
+        await user.save();
+        await OTP.deleteOne({ email });
+        await setSession(res, user);
+        res.json({ success: true, message: "Password changed successfully", user: publicUser(user) });
+    } catch (error) {
+        console.error("Password Reset Error:", error.message);
         res.status(500).json({ success: false, message: "Internal Server Error" });
     }
 };
@@ -241,7 +295,7 @@ const updateProfile = async (req, res) => {
         const updatedUser = await User.findByIdAndUpdate(
             userId,
             { $set: allowedUpdates },
-            { new: true, runValidators: true, context: "query" }
+            { returnDocument: 'after', runValidators: true, context: "query" }
         );
 
         if (!updatedUser) {
@@ -338,6 +392,7 @@ const changePassword = async (req, res) => {
 
         user.password = newPassword;
         await user.save();
+        await setSession(res, user); // The change ended every session, including this one.
 
         res.status(200).json({ success: true, message: "Password changed successfully" });
     } catch (error) {
@@ -348,6 +403,8 @@ const changePassword = async (req, res) => {
 
 module.exports = {
     signup,
+    requestPasswordReset,
+    resetPassword,
     login,
     demoStatus,
     demoLogin,

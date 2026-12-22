@@ -10,24 +10,36 @@ const { connect } = require("../src/config/db");
 const userRouter = require("../src/routes/user.routes");
 const parserRouter = require("./routes/parser.routes");
 const jdRouter = require("../src/routes/jd.routes");
-const companyRoutes = require("../src/routes/company.routes");
 const atsRouter = require('./routes/ats.routes');
 const interviewRouter = require('./routes/interview.routes');
 const jobRoutes = require("../src/routes/job.routes");
 
 const app = express();
+app.disable("x-powered-by");
+// Vercel puts the client's address in X-Forwarded-For. Elsewhere a client could forge that header.
+if (process.env.VERCEL) app.set("trust proxy", 1);
+
+const ALLOWED_ORIGINS = ["http://localhost:8080", "https://inter-view-mate.vercel.app", "https://efos-hackathon-interview-mate.vercel.app", "https://interviewmate.lekh.online"];
 
 // Middleware
 app.use(express.json());
 app.use(
     cors({
-        origin: ["http://localhost:8080", "https://inter-view-mate.vercel.app", "https://efos-hackathon-interview-mate.vercel.app", "https://interviewmate.lekh.online"],
+        origin: ALLOWED_ORIGINS,
         credentials: true,
-        methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allowedHeaders: ["Content-Type", "Authorization"],
     })
 );
 app.use(cookieParser());
+
+// CORS only hides the answer from other sites. The production cookie is SameSite=None, so
+// their forms could still upload files or sign a visitor in; refuse those requests.
+app.use((req, res, next) => {
+    const { origin } = req.headers;
+    if (["GET", "HEAD", "OPTIONS"].includes(req.method) || !origin || ALLOWED_ORIGINS.includes(origin)) return next();
+    res.status(403).json({ success: false, message: "Requests from this site are not allowed" });
+});
 
 app.use((req, res, next) => {
     console.log("Incoming:", req.method, req.url);
@@ -50,7 +62,6 @@ app.use("/api", async (req, res, next) => {
 app.use("/api/user", userRouter);
 app.use("/api/parser", parserRouter);
 app.use("/api/jd", jdRouter);
-app.use("/api/companies", companyRoutes);
 app.use("/api/ats", atsRouter);
 app.use("/api/interview", interviewRouter);
 app.use("/api/jobs", jobRoutes);

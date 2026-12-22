@@ -47,7 +47,8 @@ const jdSchema = new mongoose.Schema({
     uploadedBy: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
-        required: true
+        required: true,
+        index: true
     },
     isPublic: {
         type: Boolean,

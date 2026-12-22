@@ -93,7 +93,6 @@ const getAllJD = async (req, res) => {
             : { isPublic: true };
 
         const jobs = await JobDescription.find(query)
-            .populate('uploadedBy', 'name email')
             .sort({ createdAt: -1 });
 
         res.status(200).json({
@@ -111,7 +110,6 @@ const getAllJD = async (req, res) => {
 const getUsersJD = async (req, res) => {
     try {
         const jobs = await JobDescription.find({ uploadedBy: req.user._id })
-            .populate('uploadedBy', 'name email')
             .sort({ createdAt: -1 });
 
         res.status(200).json({

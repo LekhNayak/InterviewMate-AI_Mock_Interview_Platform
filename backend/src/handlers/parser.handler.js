@@ -105,7 +105,7 @@ const updateResume = async (req, res) => {
         const updatedResume = await ParsedResume.findOneAndUpdate(
             { _id: req.params.id, userId: req.user._id },
             update,
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         );
 
         if (!updatedResume) {

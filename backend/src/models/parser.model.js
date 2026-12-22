@@ -33,7 +33,7 @@ const parsedResumeSchema = new mongoose.Schema({
             message: 'Invalid PDF URL'
         }
     },
-    userId: { type: mongoose.Types.ObjectId, ref: 'User', required: true },
+    userId: { type: mongoose.Types.ObjectId, ref: 'User', required: true, index: true },
     title: { type: String, required: true },
     // Where the resume came from, and the uploaded file's name.
     source: { type: String, enum: SOURCES },

@@ -39,6 +39,11 @@ const userAuth = async (req, res, next) => {
             return res.status(401).json({ success: false, message: 'User no longer exists' });
         }
 
+        // `iat` is in whole seconds, so compare whole seconds.
+        if (user.passwordChangedAt && decoded.iat < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+            return res.status(401).json({ success: false, message: 'Your password was changed — please log in again' });
+        }
+
         req.user = user;
         return next();
     } catch (err) {

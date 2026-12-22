@@ -30,6 +30,9 @@ const userSchema = new mongoose.Schema(
             select: false,
         },
 
+        // Sessions that started before this are refused (see auth.middleware.js).
+        passwordChangedAt: Date,
+
         age: {
             type: Number,
             min: [10, 'Age must be at least 10'],
@@ -84,10 +87,10 @@ const userSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
-userSchema.pre('save', async function (next) {
-    if (!this.isModified('password')) return next();
+userSchema.pre('save', async function () {
+    if (!this.isModified('password')) return;
     this.password = await bcrypt.hash(this.password, 12);
-    next();
+    if (!this.isNew) this.passwordChangedAt = new Date();
 });
 
 userSchema.methods.comparePassword = async function (candidatePassword) {
