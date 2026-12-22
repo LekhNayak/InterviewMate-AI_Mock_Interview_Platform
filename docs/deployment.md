@@ -5,7 +5,7 @@ The frontend, the Express API, the interview service and the ATS service run on 
 | Hostname | Runs on | Service |
 |---|---|---|
 | `interviewmate.lekh.online` | Vercel | Frontend, including the voice analysis |
-| `interview-backend.lekh.online` | Vercel | Express API |
+| `interviewmate-backend.lekh.online` | Vercel | Express API |
 | `interview-service.lekh.online` | Vercel | Interview service, called by the browser |
 | `interviewmate-ats.lekh.online` | Vercel | ATS service, called only by the API |
 
@@ -76,7 +76,7 @@ Vercel runs the Express app in `backend/src/index.js` as one function. The file 
 | `SERPAPI_KEY` | SerpApi key for Find Jobs |
 | `DEMO_EMAIL` | Account opened by the demo button. Leave empty to hide it. |
 
-4. Under **Domains**, add `interview-backend.lekh.online` and create the DNS record that Vercel shows.
+4. Under **Domains**, add `interviewmate-backend.lekh.online` and create the DNS record that Vercel shows.
 5. Check it:
 
 ```bash
