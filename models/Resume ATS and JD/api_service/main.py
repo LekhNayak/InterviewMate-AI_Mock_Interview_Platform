@@ -5,14 +5,12 @@ engine is in semantic/ and is only used when installed and switched on.
 """
 import json
 import os
-from urllib.parse import unquote, urlparse
 
-import requests
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from groq import APIError
-from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
+from werkzeug.exceptions import RequestEntityTooLarge
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(os.path.dirname(BASE_DIR), ".env"))
@@ -30,31 +28,8 @@ MAX_UPLOAD_BYTES = 4 * 1024 * 1024
 MAX_JD_CHARS = 20000
 
 
-def fetch_pdf_bytes_from_url(resume_url: str):
-    """Download a PDF and return its bytes and a file name. Raises BadRequest."""
-    parsed = urlparse(resume_url or "")
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise BadRequest("resume_url must be an http(s) URL")
-    try:
-        resp = requests.get(resume_url, timeout=20)
-    except requests.RequestException as err:
-        raise BadRequest(f"Failed to download resume: {err}")
-    if resp.status_code != 200:
-        raise BadRequest(f"Failed to download resume: HTTP {resp.status_code}")
-    if "pdf" not in resp.headers.get("Content-Type", "").lower() and not parsed.path.lower().endswith(".pdf"):
-        raise BadRequest("URL does not point to a PDF file")
-    if not resp.content:
-        raise BadRequest("Downloaded file is empty")
-    if len(resp.content) > MAX_UPLOAD_BYTES:
-        raise BadRequest("The resume is larger than 4 MB")
-    filename = unquote(os.path.basename(parsed.path)) or "resume.pdf"
-    return resp.content, filename if filename.lower().endswith(".pdf") else f"{filename}.pdf"
-
-
 def _field(name: str) -> str:
-    body = request.get_json(silent=True) if request.is_json else None
-    value = (body or {}).get(name) if body is not None else request.form.get(name)
-    return str(value).strip() if value is not None else ""
+    return request.form.get(name, "").strip()
 
 
 app = Flask(__name__)
@@ -93,8 +68,8 @@ def debug_db():
 
 @app.route("/api/analyze", methods=["POST"])
 def analyze_resume():
-    """Form or JSON fields:
-    file (PDF upload) or resume_url; jd_text, or job_role when there is no JD;
+    """Form fields:
+    file (PDF upload); jd_text, or job_role when there is no JD;
     optional style (auto, balanced, keyword, skills, experienced, entry);
     optional weights (JSON object of component weights); optional include_similar=true.
     """
@@ -104,17 +79,11 @@ def analyze_resume():
         return jsonify({"error": "Give jd_text or job_role"}), 400
 
     upload = request.files.get("file")
-    if upload and upload.filename:
-        if not upload.filename.lower().endswith(".pdf"):
-            return jsonify({"error": "Only PDF files are supported"}), 400
-        pdf_bytes, filename = upload.read(), upload.filename
-    elif _field("resume_url"):
-        try:
-            pdf_bytes, filename = fetch_pdf_bytes_from_url(_field("resume_url"))
-        except BadRequest as err:
-            return jsonify({"error": err.description}), 400
-    else:
-        return jsonify({"error": "Provide either a PDF file or resume_url"}), 400
+    if not upload or not upload.filename:
+        return jsonify({"error": "Send the resume PDF in the file field"}), 400
+    if not upload.filename.lower().endswith(".pdf"):
+        return jsonify({"error": "Only PDF files are supported"}), 400
+    pdf_bytes, filename = upload.read(), upload.filename
 
     weights = rubric = None
     try:

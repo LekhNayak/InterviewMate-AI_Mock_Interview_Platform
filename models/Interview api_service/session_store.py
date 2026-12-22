@@ -49,8 +49,14 @@ def find_session(session_id: str) -> Optional[Dict]:
     return _sessions().find_one({"session_id": session_id}, {"_id": 0, "created_at": 0})
 
 
-def save_session(session: Dict) -> None:
+def save_session(session: Dict, messages_before: Optional[int] = None) -> bool:
+    """Save the session. With messages_before, save only if the stored conversation still
+    has that many messages; False means another request changed it first."""
     fields = {k: v for k, v in session.items() if k not in ("_id", "created_at")}
-    result = _sessions().update_one({"session_id": session["session_id"]}, {"$set": fields})
-    if result.matched_count == 0:
+    query: Dict = {"session_id": session["session_id"]}
+    if messages_before is not None:
+        query["conversation_history"] = {"$size": messages_before}
+    result = _sessions().update_one(query, {"$set": fields})
+    if result.matched_count == 0 and messages_before is None:
         raise ValueError("Session not found while saving")
+    return result.matched_count > 0

@@ -29,6 +29,11 @@ MAX_AUDIO_BYTES = 3 * 1024 * 1024
 FEEDBACK_MAX_TOKENS = 1200
 FEEDBACK_ATTEMPTS = 2
 
+SCORE_KEYS = ("technical_accuracy", "communication", "depth", "problem_solving")
+
+# The provider's own error text can name keys and limits, so it is only logged.
+BUSY_MESSAGE = "The interviewer could not answer just now. Send it again in a moment."
+
 ALLOWED_AUDIO_EXT = {".mp3", ".wav", ".webm", ".m4a", ".ogg", ".flac"}
 
 
@@ -50,13 +55,15 @@ def create_app() -> Flask:
     @app.route("/api/start_interview", methods=["POST"])
     def start_interview():
         payload = request.get_json(force=True)
+        if not isinstance(payload, dict):
+            return jsonify({"error": "Send a JSON object"}), 400
 
-        role = (payload.get("role") or "").strip()
+        role = str(payload.get("role") or "").strip()
         resume = payload.get("resume")
-        jd = (payload.get("jd") or "").strip()
-        level = (payload.get("interview_level") or "medium").strip().lower()
-        duration = (payload.get("interview_duration") or "15min").strip()
-        interview_type = (payload.get("interview_type") or "technical_role").strip().lower()
+        jd = str(payload.get("jd") or "").strip()
+        level = str(payload.get("interview_level") or "medium").strip().lower()
+        duration = str(payload.get("interview_duration") or "15min").strip()
+        interview_type = str(payload.get("interview_type") or "technical_role").strip().lower()
 
         if not role or not resume or not jd:
             return jsonify({"error": "role, resume, and jd are required"}), 400
@@ -72,7 +79,7 @@ def create_app() -> Flask:
     @app.route("/api/submit_intro", methods=["POST"])
     def submit_intro():
         try:
-            session_id, intro_text = _resolve_input_text(stage="intro")
+            session_id, intro_text, _ = _resolve_input_text()
             result = _handle_intro(session_id, intro_text)
             return jsonify(result), 200
         except ValueError as err:
@@ -80,20 +87,22 @@ def create_app() -> Flask:
         except RequestEntityTooLarge:
             raise
         except Exception as exc:
-            return jsonify({"error": str(exc)}), 500
+            print(f"ERROR: submit_intro failed: {exc}")
+            return jsonify({"error": BUSY_MESSAGE}), 502
 
     @app.route("/api/submit_answer", methods=["POST"])
     def submit_answer():
         try:
-            session_id, answer_text = _resolve_input_text(stage="answer")
-            result = _handle_answer(session_id, answer_text)
+            session_id, answer_text, turn = _resolve_input_text()
+            result = _handle_answer(session_id, answer_text, turn)
             return jsonify(result), 200
         except ValueError as err:
             return jsonify({"error": str(err)}), 400
         except RequestEntityTooLarge:
             raise
         except Exception as exc:
-            return jsonify({"error": str(exc)}), 500
+            print(f"ERROR: submit_answer failed: {exc}")
+            return jsonify({"error": BUSY_MESSAGE}), 502
 
     @app.route("/api/transcribe_audio", methods=["POST"])
     def transcribe_audio_endpoint():
@@ -109,8 +118,8 @@ def create_app() -> Flask:
         except RequestEntityTooLarge:
             raise
         except Exception as exc:
-            print("Server error:", exc)
-            return jsonify({"error": str(exc)}), 500
+            print(f"ERROR: transcription failed: {exc}")
+            return jsonify({"error": "The recording could not be transcribed"}), 502
 
 
 
@@ -177,7 +186,7 @@ def _transcribe_upload(file) -> str:
     )
     transcript = transcription.strip() if isinstance(transcription, str) else (transcription.text or "").strip()
     if not transcript:
-        raise RuntimeError("Transcription returned empty result")
+        raise ValueError("No speech was heard in the recording")
     return transcript
 
 
@@ -330,10 +339,6 @@ def _fetch_session(session_id: str) -> Dict:
     raise ValueError(f"Session {session_id} not found")
 
 
-def _save_session(session: Dict) -> None:
-    save_session(session)
-
-
 def _log_flow(session_id: str, action: str, questions_count: Optional[int] = None) -> None:
     entry = {"event": "flow", "session_id": session_id, "action": action}
     if questions_count is not None:
@@ -374,7 +379,10 @@ def _groq_response(system: str, user: str, max_tokens: int = 350) -> str:
         max_tokens=max_tokens,
         **kwargs,
     ))
-    return _strip_reasoning(response.choices[0].message.content)
+    text = _strip_reasoning(response.choices[0].message.content or "")
+    if not text:
+        raise RuntimeError("The model returned an empty reply")
+    return text
 
 
 def _generate_intro_response(session: Dict, intro_text: str) -> str:
@@ -402,7 +410,7 @@ def _ensure_feedback(session: Dict) -> Dict:
         return session["feedback_record"]
     record = _generate_feedback(session)
     session["feedback_record"] = record
-    _save_session(session)
+    save_session(session)
     return record
 
 
@@ -421,6 +429,31 @@ def _request_feedback(system: str, user: str) -> Dict:
         except ValueError as err:  # includes json.JSONDecodeError
             last_error = err
     raise RuntimeError(f"Feedback was not valid JSON: {last_error}")
+
+
+def _clean_feedback(raw: Dict) -> Dict:
+    """The model's feedback in the shape the browser and the API expect: scores are
+    whole numbers from 1 to 10, or 0 when missing, and lists hold only text."""
+    def rating(value) -> int:
+        try:
+            return min(10, max(1, round(float(value))))
+        except (TypeError, ValueError, OverflowError):
+            return 0
+
+    def texts(value) -> list:
+        return [str(v) for v in value if v] if isinstance(value, list) else []
+
+    given = raw.get("scores")
+    given = given if isinstance(given, dict) else {}
+    scores = {key: rating(given.get(key)) for key in SCORE_KEYS}
+    present = [s for s in scores.values() if s]
+    overall = rating(raw.get("overall_rating")) or (round(sum(present) / len(present)) if present else 0)
+    return {
+        "overall_rating": str(overall),
+        "scores": scores,
+        "summary": str(raw.get("summary") or ""),
+        **{key: texts(raw.get(key)) for key in ("strengths", "areas_for_improvement", "recommended_next_steps")},
+    }
 
 
 def _generate_feedback(session: Dict) -> Dict:
@@ -460,15 +493,7 @@ Scoring guide:
 - depth: How detailed and thorough the answers were — did they go beyond surface level?
 - problem_solving: Logical thinking, structured approach, handling of edge cases
 - overall_rating: Holistic score weighing all four dimensions at {session['interview_level']} difficulty"""
-    feedback = _request_feedback(system, user)
-
-    # Ensure overall_rating is always an integer string for frontend compat
-    scores = feedback.get("scores", {})
-    if scores and not feedback.get("overall_rating"):
-        vals = [v for v in scores.values() if isinstance(v, (int, float))]
-        feedback["overall_rating"] = str(round(sum(vals) / len(vals))) if vals else "0"
-    else:
-        feedback["overall_rating"] = str(feedback.get("overall_rating", "0"))
+    feedback = _clean_feedback(_request_feedback(system, user))
 
     return {
         "session_id": session["session_id"],
@@ -478,63 +503,79 @@ Scoring guide:
     }
 
 
-def _resolve_input_text(stage: str, require_session: bool = True) -> Tuple[str, str]:
+def _resolve_input_text() -> Tuple[str, str, Optional[int]]:
     """
-    Accepts either:
-    - JSON body with text/plain text
+    The session id, the candidate's words and the optional turn. Accepts either:
+    - JSON body with text
     - Multipart/form-data with 'audio' file
     """
-    session_id = request.form.get("session_id") or request.args.get("session_id")
-    json_payload = request.get_json(silent=True) or {}
-    session_id = session_id or json_payload.get("session_id")
-
-    if require_session and not session_id:
+    json_payload = request.get_json(silent=True)
+    json_payload = json_payload if isinstance(json_payload, dict) else {}
+    session_id = request.form.get("session_id") or request.args.get("session_id") or json_payload.get("session_id")
+    if not session_id:
         raise ValueError("session_id is required")
-    if require_session:
-        _fetch_session(session_id)  # ensure exists
+    session_id = str(session_id)
+    _fetch_session(session_id)  # ensure exists
 
-    text_value = None
-    if isinstance(json_payload, dict):
-        text_value = (json_payload.get("text") or "").strip()
+    turn = json_payload.get("turn")
+    turn = turn if type(turn) is int else None
+    text_value = str(json_payload.get("text") or "").strip()
     if text_value:
-        return session_id, text_value
+        return session_id, text_value, turn
 
     file = request.files.get("audio")
     if not file:
         raise ValueError("Provide either 'text' or 'audio' in the request")
 
-    return session_id, _transcribe_upload(file)
+    return session_id, _transcribe_upload(file), turn
+
+
+def _reply(session: Dict) -> Dict:
+    """The answer to the browser for the interviewer's latest message."""
+    response = session["questions_asked"][-1]
+    completed = session["current_state"] == "completed"
+    return {
+        "session_id": session["session_id"],
+        "response": response,
+        "state": session["current_state"],
+        "action": "end_interview" if completed else "new_question",
+        "questions_count": len(session["questions_asked"]),
+        "audio_url": _synthesize_audio(session["session_id"], response),
+    }
 
 
 def _handle_intro(session_id: str, intro_text: str) -> Dict:
     session = _fetch_session(session_id)
     if session["intro_received"]:
+        # A retry: the first request was saved but its reply never reached the browser.
+        if len(session["questions_asked"]) == 1:
+            return _reply(session)
         raise ValueError("Introduction already submitted")
 
+    messages_before = len(session["conversation_history"])
     response = _generate_intro_response(session, intro_text)
     _record_message(session, "candidate", intro_text, "intro")
     _record_message(session, "interviewer", response, "question")
     session["intro_received"] = True
     session["current_state"] = "in_interview"
-    _save_session(session)
+    if not save_session(session, messages_before):
+        return _reply(_fetch_session(session_id))
     _log_flow(session_id, "intro_submitted")
-
-    audio_url = _synthesize_audio(session_id, response)
-    return {
-        "session_id": session_id,
-        "response": response,
-        "state": "in_interview",
-        "audio_url": audio_url,
-    }
+    return _reply(session)
 
 
-def _handle_answer(session_id: str, answer_text: str) -> Dict:
+def _handle_answer(session_id: str, answer_text: str, turn: Optional[int] = None) -> Dict:
+    """turn: how many interviewer messages the browser has shown. If the session has more,
+    this answer was already saved and only the reply was lost, so send that reply again."""
     session = _fetch_session(session_id)
     if not session["intro_received"]:
         raise ValueError("Please submit introduction first")
+    if turn is not None and turn < len(session["questions_asked"]):
+        return _reply(session)
     if session["current_state"] == "completed":
         raise ValueError("This interview is already completed")
 
+    messages_before = len(session["conversation_history"])
     questions_before = len(session["questions_asked"])
     max_q = session.get("max_questions", _max_questions(session.get("interview_duration", "15min")))
 
@@ -544,8 +585,7 @@ def _handle_answer(session_id: str, answer_text: str) -> Dict:
     # ask the next one, even if it will be the last (user must be able to answer it).
     if questions_before >= max_q:
         response = (
-            "That's a wrap! You did a fantastic job today — your answers were thoughtful and showed real depth. "
-            "I really enjoyed our conversation. "
+            "That's a wrap! Thank you for taking the time to work through these questions with me. "
             "Your feedback is on its way. Click the 'View Feedback' button when it appears to see your "
             "strengths, areas to improve, and personalised next steps. Best of luck!"
         )
@@ -557,36 +597,26 @@ def _handle_answer(session_id: str, answer_text: str) -> Dict:
 
     _record_message(session, "candidate", answer_text, "answer")
     _record_message(session, "interviewer", response, "question")
-    _save_session(session)
+    if is_done:
+        session["current_state"] = "completed"
+        session["end_time"] = datetime.now().isoformat()
+    if not save_session(session, messages_before):
+        # The same answer, sent twice at once: the other request won.
+        return _reply(_fetch_session(session_id))
 
     questions_after = len(session["questions_asked"])
 
     if is_done:
-        session["current_state"] = "completed"
-        session["end_time"] = datetime.now().isoformat()
-        _save_session(session)
         _log_flow(session_id, "end_interview", questions_after)
         try:
             _ensure_feedback(session)
         except Exception as exc:
             # The closing message must still reach the candidate; get_feedback retries.
             print(f"ERROR: feedback failed for session {session_id}: {exc}")
-        state = "completed"
-        action = "end_interview"
     else:
         _log_flow(session_id, "new_question", questions_after)
-        state = session["current_state"]
-        action = "new_question"
 
-    audio_url = _synthesize_audio(session_id, response)
-    return {
-        "session_id": session_id,
-        "response": response,
-        "state": state,
-        "action": action,
-        "questions_count": questions_after,
-        "audio_url": audio_url,
-    }
+    return _reply(session)
 
 
 def _record_message(session: Dict, role: str, content: str, msg_type: str) -> None:
